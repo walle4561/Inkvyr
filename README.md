@@ -2,7 +2,7 @@
 
 **From private ink to public knowledge.**
 
-Inkvyr is a small Rust CLI that turns selected Obsidian notes into a static blog. Build locally or publish to Cloudflare Pages.
+Inkvyr is a small Rust CLI that turns selected Obsidian notes into a static blog. Build locally or publish to Cloudflare Workers Static Assets.
 
 The name pairs *ink* with *vyr*, a coined ending that evokes lifting a veil. Your notes stay private until you choose what to share.
 
@@ -64,16 +64,17 @@ blog_url: https://example.org/articles/posts/first-note/
 
 Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. Site details, embedded media and enabled advertising IDs appear in the published site. Do not put credentials in the configuration.
 
-## Cloudflare Pages (optional)
+## Cloudflare Workers Static Assets (optional)
 
-Set `pages_project` under `[site]` to your Cloudflare Pages project name. Both publication folders and at least one article are required. With Node.js installed:
+Set `worker = "my-blog"` under `[site]` to choose a Worker name. Keep `url` set to your public HTTPS origin. Both publication folders and at least one article are required. With a [supported Node.js version](https://developers.cloudflare.com/cf/get-started/):
 
 ```sh
-npx --yes wrangler@4 login
+npm install -g cf
+cf auth login
 inkvyr deploy
 ```
 
-`deploy` rebuilds and uploads directly through Wrangler. No GitHub repository or branch setting is required.
+`deploy` rebuilds and runs `cf deploy` on the static output. No Worker script is needed. To bind custom domains, set `domains = ["blog.example.org"]` under `[site]`. Cloudflare manages DNS for these hostnames. When migrating from Pages, first omit `domains` and verify the Worker before switching your existing domain.
 
 ## Development
 

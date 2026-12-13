@@ -28,7 +28,9 @@ pub struct Site {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
-    pub pages_project: String,
+    pub worker: String,
+    #[serde(default)]
+    pub domains: Vec<String>,
 }
 #[derive(Deserialize)]
 pub struct Vault {

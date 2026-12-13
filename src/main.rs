@@ -86,8 +86,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err(USAGE.into()),
     };
     config::load()?;
-    let project = if deploy {
-        Some(deploy::project()?)
+    let worker = if deploy {
+        Some(deploy::worker()?)
     } else {
         None
     };
@@ -113,8 +113,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let articles = vault::load_articles(&root, &config.vault_assets_dir)?;
     build_site(&config, &articles)?;
     println!("{} articles: {}", articles.len(), config.out_dir.display());
-    if let Some(project) = project {
-        deploy::publish(&project, &root, &config.out_dir, articles.len())?;
+    if let Some(worker) = worker {
+        deploy::publish(worker, &root, &config.out_dir, articles.len())?;
     }
     Ok(())
 }

@@ -8,13 +8,13 @@ fn deployment_requires_explicit_target_and_propagates_failure() {
     fs::create_dir_all(root.join("Note/Research")).unwrap();
     fs::create_dir_all(root.join("Note/Tech")).unwrap();
     fs::write(root.join("Note/Tech/test.md"), "---\nblog: true\nblog_title: Test\nblog_date: '2026-10-18'\nblog_url: https://notes.example.net/articles/posts/test/\n---\nBody\n").unwrap();
-    let npx = root.join("npx");
+    let cf = root.join("cf");
     fs::write(
-        &npx,
+        &cf,
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$LOG\"\nexit 42\n",
     )
     .unwrap();
-    fs::set_permissions(npx, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(cf, fs::Permissions::from_mode(0o755)).unwrap();
     let log = root.join("args");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkvyr"));
     cmd.current_dir(root)
@@ -29,10 +29,15 @@ fn deployment_requires_explicit_target_and_propagates_failure() {
     cmd.arg("deploy");
     assert!(!cmd.output().unwrap().status.success());
     assert!(!log.exists());
-    fs::write(config, format!("{base}pages_project = 'example-only'\n")).unwrap();
+    fs::write(config, format!("{base}worker = 'example-only'\n")).unwrap();
     assert!(!cmd.output().unwrap().status.success());
     let args = fs::read_to_string(log).unwrap();
-    assert!(!args.contains("--branch"));
-    assert!(args.contains("pages\ndeploy\n"));
-    assert!(args.contains("--project-name=example-only"));
+    let mut args = args.lines();
+    assert_eq!(args.next(), Some("deploy"));
+    let client = std::path::Path::new(args.next().unwrap());
+    assert!(client.join("index.html").is_file());
+    assert!(!client.join("cloudflare.config.ts").exists());
+    let config = fs::read_to_string(client.parent().unwrap().join("cloudflare.config.ts")).unwrap();
+    assert!(config.contains("example-only"));
+    assert!(!config.contains("routes"));
 }

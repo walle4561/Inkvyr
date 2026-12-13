@@ -3,7 +3,8 @@ title = "Inkvyr"
 url = "https://example.org"
 author = ""
 description = "Selected notes and articles."
-# pages_project = "my-pages-project"  # Only for Cloudflare Pages
+# worker = "my-blog"  # Only for Cloudflare Workers Static Assets
+# domains = ["blog.example.org"]  # Optional: bind these hostnames to the Worker
 
 [vault]
 path = "~/Notes"  # Directory containing Note/

@@ -1,33 +1,48 @@
-use std::{path::Path, process::Command};
+use std::{fs, path::Path, process::Command};
 
-pub fn project() -> Result<String, String> {
-    let name = crate::settings().site.pages_project.clone();
-    if name.is_empty()
-        || name.len() > 58
-        || name.starts_with('-')
-        || name.ends_with('-')
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+pub fn worker() -> Result<&'static str, String> {
+    let name = &crate::settings().site.worker;
+    if !regex::Regex::new(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+        .unwrap()
+        .is_match(name)
     {
-        return Err("Set site.pages_project to a valid Cloudflare Pages project name".into());
+        return Err("Set site.worker to a valid Cloudflare Worker name".into());
     }
     Ok(name)
 }
 
-pub fn publish(project: &str, vault: &Path, output: &Path, count: usize) -> Result<(), String> {
+pub fn publish(
+    name: &str,
+    vault: &Path,
+    output: &Path,
+    count: usize,
+) -> Result<(), Box<dyn std::error::Error>> {
     if count == 0 || !vault.join("Note/Research").is_dir() || !vault.join("Note/Tech").is_dir() {
         return Err("Refusing to deploy an empty site or incomplete vault".into());
     }
-    let status = Command::new("npx")
-        .current_dir(output.parent().ok_or("Missing build directory")?)
-        .args(["--yes", "wrangler@4", "pages", "deploy"])
+    // Keep Cloudflare configuration outside the published directory.
+    let dir = output.parent().ok_or("Missing build directory")?;
+    let mut config = serde_json::json!({"worker": {
+        "name": name,
+        "compatibilityDate": "2026-01-01",
+        "assets": {"notFoundHandling": "404-page", "htmlHandling": "force-trailing-slash"}
+    }});
+    let domains = &crate::settings().site.domains;
+    if !domains.is_empty() {
+        config["worker"]["domains"] = serde_json::json!(domains);
+    }
+    fs::write(
+        dir.join("cloudflare.config.ts"),
+        format!("export default {config};\n"),
+    )?;
+    let status = Command::new("cf")
+        .current_dir(dir)
+        .arg("deploy")
         .arg(output)
-        .arg(format!("--project-name={project}"))
         .status()
-        .map_err(|e| format!("Cannot start npx: {e}"))?;
+        .map_err(|e| format!("Cannot start Cloudflare CLI (cf): {e}"))?;
     if !status.success() {
-        return Err("Wrangler deployment failed".into());
+        return Err("Cloudflare Workers deployment failed".into());
     }
     Ok(())
 }
