@@ -18,18 +18,21 @@ fn deployment_requires_explicit_target_and_propagates_failure() {
     let log = root.join("args");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_inkvyr"));
     cmd.current_dir(root)
-        .env("INKVYR_URL", "https://notes.example.net/")
+        .env("HOME", root)
         .env("PATH", root)
-        .env("LOG", &log)
-        .env_remove("INKVYR_PROJECT")
-        .env_remove("INKVYR_VAULT");
+        .env("LOG", &log);
+    let config = root.join(".config/inkvyr/config.toml");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let base =
+        "[vault]\npath = '~/'\n[site]\ntitle = 'Example'\nurl = 'https://notes.example.net/'\n";
+    fs::write(&config, base).unwrap();
     cmd.arg("deploy");
     assert!(!cmd.output().unwrap().status.success());
     assert!(!log.exists());
-    cmd.env("INKVYR_PROJECT", "example-only");
+    fs::write(config, format!("{base}pages_project = 'example-only'\n")).unwrap();
     assert!(!cmd.output().unwrap().status.success());
     let args = fs::read_to_string(log).unwrap();
-    assert!(args.contains("example-only"));
+    assert!(!args.contains("--branch"));
     assert!(args.contains("pages\ndeploy\n"));
     assert!(args.contains("--project-name=example-only"));
 }

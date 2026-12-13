@@ -26,10 +26,14 @@ fn note(marker: &str, slug: &str) -> String {
 }
 
 fn build(root: &Path) -> serde_json::Value {
+    write(
+        root,
+        ".config/inkvyr/config.toml",
+        "[site]\ntitle = 'Inkvyr'\nurl = 'https://example.org'\n[vault]\npath = '~/raw/my-vault'\n",
+    );
     let output = Command::new(env!("CARGO_BIN_EXE_inkvyr"))
-        .env_remove("INKVYR_URL")
-        .args(["build", "--vault"])
-        .arg(root.join("raw/my-vault"))
+        .env("HOME", root)
+        .arg("build")
         .output()
         .unwrap();
     assert!(

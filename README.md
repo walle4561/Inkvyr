@@ -8,47 +8,48 @@ The name pairs *ink* with *vyr*, a coined ending that evokes lifting a veil. You
 
 > Write privately. Publish intentionally.
 
-## Install
+## Getting started
 
 With stable Rust installed, run from the source directory:
 
 ```sh
 cargo install --locked --path .
-inkvyr --version
+inkvyr init
 ```
 
-## Build
+`init` creates [a template](config.example.toml) at `~/.config/inkvyr/config.toml`. It never prompts or overwrites an existing file. Edit it to set your site details, HTTPS origin and absolute vault path (`~/` is supported). Point the path at the folder containing `Note/`.
 
 ```sh
-export INKVYR_URL=https://notes.example.net
-inkvyr build --vault /path/to/notes
+inkvyr build
 ```
 
-Point `--vault` at the directory containing `Note/`. You can also set `INKVYR_VAULT` or run the command from that directory. Make sure cloud-synced files are available locally.
+Run from any directory. Inkvyr reads only this configuration, not project files or environment overrides. Optional `favicon.svg`, `publications.html` and `styles.css` beside the config replace the built-in assets. Only use trusted files: their contents become public.
 
-Only notes under `Note/Research` and `Note/Tech` with `blog: true` and valid `blog_title`, `blog_date`, and `blog_url` properties are published. Linking to a note does not publish it.
+## Publishing notes
 
-Set `INKVYR_URL` to your HTTPS origin (default: `https://example.org`). Each `blog_url` must match that origin and follow `/articles/posts/<slug>/`.
+Only notes under `Note/Research` and `Note/Tech` with explicit publication metadata are included. Linking to another note does not publish it. The URL must match `site.url` followed by `/articles/posts/<slug>/`.
 
 ```yaml
 ---
 blog: true
 blog_title: My first note
 blog_date: '2026-01-01'
-blog_url: https://notes.example.net/articles/posts/first-note/
+blog_url: https://example.org/articles/posts/first-note/
 ---
 ```
 
-Review the generated pages and attachments in the printed output directory before deploying. Both publication folders must exist for deployment.
+Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. Site details, embedded media and enabled advertising IDs appear in the published site. Do not put credentials in the configuration.
 
-## Deploy
+## Cloudflare Pages (optional)
 
-Requires Node.js and access to a Cloudflare Pages project. This rebuilds the site and publishes directly to the project's `main` branch.
+Set `pages_project` under `[site]` to your Cloudflare Pages project name. Both publication folders and at least one article are required. With Node.js installed:
 
 ```sh
 npx --yes wrangler@4 login
-INKVYR_PROJECT=your-project inkvyr deploy --vault /path/to/notes
+inkvyr deploy
 ```
+
+`deploy` rebuilds and uploads directly through Wrangler. No GitHub repository or branch setting is required.
 
 ## Development
 

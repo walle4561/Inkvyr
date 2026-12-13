@@ -1,7 +1,7 @@
-use std::{env, path::Path, process::Command};
+use std::{path::Path, process::Command};
 
 pub fn project() -> Result<String, String> {
-    let name = env::var("INKVYR_PROJECT").unwrap_or_default();
+    let name = crate::settings().site.pages_project.clone();
     if name.is_empty()
         || name.len() > 58
         || name.starts_with('-')
@@ -10,7 +10,7 @@ pub fn project() -> Result<String, String> {
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
     {
-        return Err("Set INKVYR_PROJECT to a valid Cloudflare Pages project name".into());
+        return Err("Set site.pages_project to a valid Cloudflare Pages project name".into());
     }
     Ok(name)
 }
@@ -24,7 +24,6 @@ pub fn publish(project: &str, vault: &Path, output: &Path, count: usize) -> Resu
         .args(["--yes", "wrangler@4", "pages", "deploy"])
         .arg(output)
         .arg(format!("--project-name={project}"))
-        .arg("--branch=main")
         .status()
         .map_err(|e| format!("Cannot start npx: {e}"))?;
     if !status.success() {

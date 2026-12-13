@@ -1,0 +1,16 @@
+[site]
+title = "Inkvyr"
+url = "https://example.org"
+author = ""
+description = "Selected notes and articles."
+# pages_project = "my-pages-project"  # Only for Cloudflare Pages
+
+[vault]
+path = "~/Notes"  # Directory containing Note/
+
+# [social]
+# linktree = "https://linktr.ee/example"
+
+# [adsense]
+# client = "ca-pub-0000000000000000"
+# slot = "0000000000"

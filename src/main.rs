@@ -8,18 +8,14 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
-mod cli;
+mod config;
+use config::get as settings;
 mod deploy;
 mod renderer;
 mod vault;
 
 fn site_url() -> &'static str {
-    if cfg!(test) {
-        return "https://example.org";
-    }
-    static URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    URL.get_or_init(|| env::var("INKVYR_URL").unwrap_or_else(|_| "https://example.org".into()))
-        .trim_end_matches('/')
+    settings().site.url.trim_end_matches('/')
 }
 /// Inlined into every page so the stylesheet never blocks the first render.
 const STYLES: &str = include_str!("../styles.css");
@@ -70,13 +66,32 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(options) = cli::parse()? else {
-        return Ok(());
-    };
-    if !regex::Regex::new(r"^https://[a-zA-Z0-9.-]+(:[0-9]+)?$")?.is_match(site_url()) {
-        return Err("INKVYR_URL must be an HTTPS origin, e.g. https://example.org".into());
+    const USAGE: &str = "inkvyr <init|build|deploy>";
+    let mut args = env::args().skip(1);
+    if args.len() > 1 {
+        return Err(USAGE.into());
     }
-    let vault_dir = options.vault;
+    let deploy = match args.next().as_deref() {
+        Some("init") => return config::init(),
+        Some("build") => false,
+        Some("deploy") => true,
+        Some("--version" | "-V") => {
+            println!("inkvyr {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        None | Some("-h" | "--help") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        _ => return Err(USAGE.into()),
+    };
+    config::load()?;
+    let project = if deploy {
+        Some(deploy::project()?)
+    } else {
+        None
+    };
+    let vault_dir = &settings().vault.path;
     let root = vault_dir
         .canonicalize()
         .map_err(|error| format!("Cannot open vault {}: {error}", vault_dir.display()))?;
@@ -98,7 +113,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let articles = vault::load_articles(&root, &config.vault_assets_dir)?;
     build_site(&config, &articles)?;
     println!("{} articles: {}", articles.len(), config.out_dir.display());
-    if let Some(project) = options.project {
+    if let Some(project) = project {
         deploy::publish(&project, &root, &config.out_dir, articles.len())?;
     }
     Ok(())
@@ -175,6 +190,15 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
         )?;
     }
 
+    if let Some(ad) = &settings().adsense {
+        write_output(
+            &config.out_dir.join("ads.txt"),
+            &format!(
+                "google.com, {}, DIRECT, f08c47fec0942fa0\n",
+                ad.client.trim_start_matches("ca-")
+            ),
+        )?;
+    }
     write_output(&config.out_dir.join("feed.xml"), &render_feed(articles))?;
     write_output(
         &config.out_dir.join("llms.txt"),
@@ -193,7 +217,10 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
     )?;
     fs::write(
         config.out_dir.join("favicon.svg"),
-        include_bytes!("../public/favicon.svg"),
+        settings()
+            .favicon
+            .as_deref()
+            .unwrap_or(include_str!("../public/favicon.svg")),
     )?;
     if config.vault_assets_dir.exists() {
         copy_tree(
@@ -265,21 +292,21 @@ fn render_feed(articles: &[Article]) -> String {
         })
         .collect::<Vec<_>>();
     rss::ChannelBuilder::default()
-        .title("Inkvyr")
+        .title(settings().site.title.as_str())
         .link(site_url())
-        .description("Notes on software, systems, and language models.")
+        .description(settings().site.description.as_str())
         .items(items)
         .build()
         .to_string()
 }
 
 fn render_llms(articles: &[Article], tags: &[BlogTag]) -> String {
-    let mut text = String::from(
-        "# Inkvyr\n\n\
-> Selected notes and articles.\n\n\
+    let mut text = format!(
+        "# {}\n\n\
+> {}\n\n\
 內容以繁體中文為主，包含英文術語與程式碼。這些是學習筆記與實作紀錄；涉及指令、套件或部署設定時，請對照文章日期、版本與文中引用的原始來源。論文狀態以 Publications 頁的標示為準。\n\n\
 以下連結指向公開 HTML 頁面。\n\n\
-## 網站入口\n\n",
+## 網站入口\n\n", settings().site.title, settings().site.description,
     );
     text.push_str(&llms_link("文章總覽", "/articles/"));
     text.push_str(&llms_link("Publications：論文與投稿狀態", "/publications/"));
@@ -339,8 +366,8 @@ fn render_home(articles: &[Article], navigation: &str) -> String {
     body.push_str(&list);
     body.push_str("</section>");
     render_page(
-        "Inkvyr",
-        "Notes on software, systems, and language models.",
+        &settings().site.title,
+        &settings().site.description,
         "/",
         &body,
         "website",
@@ -351,9 +378,12 @@ fn render_home(articles: &[Article], navigation: &str) -> String {
 fn render_publications(navigation: &str) -> String {
     render_page(
         "Publications",
-        "Journal and conference papers by Kuo-Wei Ho, including manuscripts under peer review.",
+        "Journal and conference papers.",
         "/publications/",
-        include_str!("../publications.html"),
+        settings()
+            .publications
+            .as_deref()
+            .unwrap_or(include_str!("../publications.html")),
         "website",
         navigation,
     )
@@ -457,12 +487,16 @@ fn render_post(article: &Article, navigation: &str) -> String {
       {}
     </header>
     <div class="prose">{}</div>
-    <footer class="post-footer"><a href="/articles/">Back to the archive</a></footer>
+    <footer class="post-footer"><a href="/articles/">Back to the archive</a></footer>{}
   </article>"#,
         post_meta(article),
         escape_html(&article.title),
         deck,
-        article.body_html
+        article.body_html,
+        settings().adsense.as_ref().map(|ad| format!(r#"<div class="site-ad">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={0}" crossorigin="anonymous"></script>
+<ins class="adsbygoogle" style="display:block" data-ad-client="{0}" data-ad-slot="{1}" data-ad-format="auto" data-full-width-responsive="true"></ins>
+<script>(adsbygoogle = window.adsbygoogle || []).push({{}});</script></div>"#, ad.client, ad.slot)).unwrap_or_default()
     );
     render_page(
         &article.title,
@@ -517,10 +551,24 @@ fn render_page(
     page_type: &str,
     navigation: &str,
 ) -> String {
-    let page_title = if title == "Inkvyr" {
+    let site = &settings().site;
+    let name = escape_html(&site.title);
+    let tagline = escape_html(&site.description);
+    let author = escape_html(&site.author);
+    let styles = settings().styles.as_deref().unwrap_or(STYLES);
+    let link = &settings().social.linktree;
+    let social = if link.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#"<a href="{}" target="_blank" rel="noopener noreferrer">Linktree</a>"#,
+            escape_html(link)
+        )
+    };
+    let page_title = if title == site.title {
         title.to_string()
     } else {
-        format!("{title} | Inkvyr")
+        format!("{title} | {}", site.title)
     };
     let math_markup = if page_type == "article" && (body.contains("math-tex") || body.contains('$'))
     {
@@ -599,13 +647,14 @@ fn render_page(
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{}</title>
     <meta name="description" content="{}">
+    <meta name="author" content="{author}">
     <link rel="canonical" href="{}">
     <link rel="describedby" href="/llms.txt">
-    <link rel="alternate" type="application/rss+xml" title="Inkvyr RSS" href="{}/feed.xml">
+    <link rel="alternate" type="application/rss+xml" title="{name} RSS" href="{}/feed.xml">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#ffffff">
-    <style>{STYLES}</style>
+    <style>{styles}</style>
     <meta property="og:type" content="{}">
     <meta property="og:title" content="{}">
     <meta property="og:description" content="{}">
@@ -614,18 +663,19 @@ fn render_page(
   </head>
   <body>
     <header class="site-header">
-      <a class="site-title" href="/">Inkvyr</a>
-      <p class="site-description">Notes on software, systems, and language models.</p>
+      <a class="site-title" href="/">{name}</a>
+      <p class="site-description">{tagline}</p>
       <nav class="site-nav" aria-label="Primary navigation">
         <a href="/">Home</a>
         <a href="/articles/">Archive</a>
         <a href="/publications/">Publications</a>
         {navigation}
+        {social}
         <a href="/feed.xml">RSS</a>
     </nav>
   </header>
     <main class="site-main">{}</main>
-    <footer class="site-footer">Inkvyr · Write privately. Publish intentionally.</footer>
+    <footer class="site-footer">{name} · Notes for later.</footer>
     {}
   </body>
 </html>
