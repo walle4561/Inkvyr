@@ -8,12 +8,36 @@ The name pairs *ink* with *vyr*, a coined ending that evokes lifting a veil. You
 
 > Write privately. Publish intentionally.
 
-## Getting started
+## Install
 
-With stable Rust installed, run from the source directory:
+### Homebrew (recommended)
+
+Supported on Apple Silicon macOS and x86_64 Linux.
 
 ```sh
+brew tap walle4561/inkvyr https://github.com/walle4561/Inkvyr.git
+brew install walle4561/inkvyr/inkvyr
+```
+
+To update:
+
+```sh
+brew update && brew upgrade inkvyr
+```
+
+### From source
+
+With stable Rust installed:
+
+```sh
+git clone https://github.com/walle4561/Inkvyr.git
+cd Inkvyr
 cargo install --locked --path .
+```
+
+## Getting started
+
+```sh
 inkvyr init
 ```
 

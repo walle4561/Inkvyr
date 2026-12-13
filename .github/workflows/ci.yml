@@ -13,7 +13,7 @@ jobs:
         os: [macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -27,7 +27,7 @@ jobs:
           cargo build --locked --release
           test "$(target/release/inkvyr --version)" = "inkvyr ${GITHUB_REF_NAME#v}"
           tar -czf "inkvyr-$(rustc -vV | awk '/^host:/ {print $2}').tar.gz" -C target/release inkvyr -C ../.. LICENSE README.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: inkvyr-${{ matrix.os }}
@@ -40,7 +40,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
       - run: |
@@ -48,3 +51,14 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" --generate-notes inkvyr-*.tar.gz SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Update Homebrew formula
+        run: |
+          mkdir -p Formula
+          mac=$(sha256sum inkvyr-aarch64-apple-darwin.tar.gz | cut -d ' ' -f1)
+          linux=$(sha256sum inkvyr-x86_64-unknown-linux-gnu.tar.gz | cut -d ' ' -f1)
+          sed -e "s/@VERSION@/${GITHUB_REF_NAME#v}/g" -e "s/@MAC_SHA@/$mac/g" -e "s/@LINUX_SHA@/$linux/g" .github/inkvyr.rb.in > Formula/inkvyr.rb
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Formula/inkvyr.rb
+          git commit -m "Update Homebrew formula for $GITHUB_REF_NAME"
+          git push origin HEAD:main
