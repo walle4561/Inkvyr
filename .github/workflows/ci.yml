@@ -53,10 +53,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Update Homebrew formula
         run: |
-          mkdir -p Formula
-          mac=$(sha256sum inkvyr-aarch64-apple-darwin.tar.gz | cut -d ' ' -f1)
-          linux=$(sha256sum inkvyr-x86_64-unknown-linux-gnu.tar.gz | cut -d ' ' -f1)
-          sed -e "s/@VERSION@/${GITHUB_REF_NAME#v}/g" -e "s/@MAC_SHA@/$mac/g" -e "s/@LINUX_SHA@/$linux/g" .github/inkvyr.rb.in > Formula/inkvyr.rb
+          mac=$(awk '/apple-darwin/ {print $1}' SHA256SUMS)
+          linux=$(awk '/linux-gnu/ {print $1}' SHA256SUMS)
+          [[ $mac =~ ^[0-9a-f]{64}$ && $linux =~ ^[0-9a-f]{64}$ ]]
+          sed -i -E \
+            -e "s/^(  version ).*/\1\"${GITHUB_REF_NAME#v}\"/" \
+            -e "/on_macos do/,/^  end/s/sha256 .*/sha256 \"$mac\"/" \
+            -e "/on_linux do/,/^  end/s/sha256 .*/sha256 \"$linux\"/" Formula/inkvyr.rb
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add Formula/inkvyr.rb

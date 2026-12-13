@@ -15,14 +15,14 @@ The name pairs *ink* with *vyr*, a coined ending that evokes lifting a veil. You
 Supported on Apple Silicon macOS and x86_64 Linux.
 
 ```sh
-brew tap walle4561/inkvyr https://github.com/walle4561/Inkvyr.git
-brew install walle4561/inkvyr/inkvyr
+brew tap walle4561/inkvyr https://github.com/walle4561/Inkvyr
+brew install inkvyr
 ```
 
 To update:
 
 ```sh
-brew update && brew upgrade inkvyr
+brew upgrade inkvyr
 ```
 
 ### From source
