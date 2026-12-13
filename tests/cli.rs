@@ -24,7 +24,7 @@ fn init_only_creates_a_template_and_never_overwrites_edits() {
         .replace("Inkvyr", "A & B");
     fs::write(&path, &edited).unwrap();
     assert!(run("init").status.success());
-    assert_eq!(fs::read_to_string(path).unwrap(), edited);
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
     fs::create_dir_all(root.join("my notes/Note/Tech")).unwrap();
     let output = run("build");
     assert!(output.status.success(), "{output:?}");
@@ -34,6 +34,16 @@ fn init_only_creates_a_template_and_never_overwrites_edits() {
     assert!(html.contains("A &amp; B"));
     assert!(!client.join("ads.txt").exists());
     assert!(!client.join("config.toml").exists());
+    assert!(!html.contains("googletagmanager.com"));
+
+    let enabled = edited.replace("[site]", "[site]\nga_id = 'G-TEST123456'");
+    fs::write(&path, &enabled).unwrap();
+    assert!(run("build").status.success());
+    let html = fs::read_to_string(client.join("index.html")).unwrap();
+    assert_eq!(html.matches("gtag/js?id=G-TEST123456").count(), 1);
+    assert_eq!(html.matches("gtag('config', 'G-TEST123456')").count(), 1);
+    fs::write(&path, enabled.replace("G-TEST123456", "G-<script>")).unwrap();
+    assert!(!run("build").status.success());
 }
 
 #[test]

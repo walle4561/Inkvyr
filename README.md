@@ -62,7 +62,7 @@ blog_url: https://example.org/articles/posts/first-note/
 ---
 ```
 
-Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. Site details, embedded media and enabled advertising IDs appear in the published site. Do not put credentials in the configuration.
+Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. To enable Google Analytics 4, set `ga_id = "G-XXXXXXXXXX"` under `[site]` using your measurement ID. Omit it to disable analytics. Site details, embedded media, analytics and advertising IDs appear in the published site. Do not put credentials in the configuration.
 
 ## Cloudflare Workers Static Assets (optional)
 

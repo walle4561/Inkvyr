@@ -29,6 +29,7 @@ pub struct Site {
     pub description: String,
     #[serde(default)]
     pub worker: String,
+    pub ga_id: Option<String>,
     #[serde(default)]
     pub domains: Vec<String>,
 }
@@ -87,6 +88,11 @@ pub fn load() -> Result<()> {
     }
     if !c.social.linktree.is_empty() && !c.social.linktree.starts_with("https://") {
         return Err("social.linktree must start with https://".into());
+    }
+    if let Some(id) = &c.site.ga_id {
+        if !regex::Regex::new(r"^G-[A-Z0-9]+$")?.is_match(id) {
+            return Err("Invalid site.ga_id: expected a GA4 measurement ID (G-...)".into());
+        }
     }
     if let Some(ad) = &c.adsense {
         if !regex::Regex::new(r"^ca-pub-[0-9]+$")?.is_match(&ad.client)

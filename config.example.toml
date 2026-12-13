@@ -3,6 +3,7 @@ title = "Inkvyr"
 url = "https://example.org"
 author = ""
 description = "Selected notes and articles."
+# ga_id = "G-XXXXXXXXXX"  # Optional Google Analytics 4 measurement ID
 # worker = "my-blog"  # Only for Cloudflare Workers Static Assets
 # domains = ["blog.example.org"]  # Optional: bind these hostnames to the Worker
 

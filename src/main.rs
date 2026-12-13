@@ -552,6 +552,21 @@ fn render_page(
     navigation: &str,
 ) -> String {
     let site = &settings().site;
+    let analytics = site
+        .ga_id
+        .as_ref()
+        .map(|id| {
+            format!(
+                r#"<script async src="https://www.googletagmanager.com/gtag/js?id={id}"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {{ window.dataLayer.push(arguments); }}
+      gtag('js', new Date());
+      gtag('config', '{id}');
+    </script>"#
+            )
+        })
+        .unwrap_or_default();
     let name = escape_html(&site.title);
     let tagline = escape_html(&site.description);
     let author = escape_html(&site.author);
@@ -660,6 +675,7 @@ fn render_page(
     <meta property="og:description" content="{}">
     <meta property="og:url" content="{}">
     {}
+    {analytics}
   </head>
   <body>
     <header class="site-header">
