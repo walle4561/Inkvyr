@@ -17,8 +17,8 @@ pub fn publish(
     output: &Path,
     count: usize,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if count == 0 || !vault.join("Note/Research").is_dir() || !vault.join("Note/Tech").is_dir() {
-        return Err("Refusing to deploy an empty site or incomplete vault".into());
+    if count == 0 || !vault.is_dir() {
+        return Err("Refusing to deploy an empty site or missing vault".into());
     }
     // Keep Cloudflare configuration outside the published directory.
     let dir = output.parent().ok_or("Missing build directory")?;

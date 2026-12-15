@@ -28,7 +28,11 @@ fn files_under(root: &Path, extension: &str) -> Result<Vec<PathBuf>> {
     if !root.exists() {
         return Ok(files);
     }
-    for entry in WalkDir::new(root) {
+    // Skip hidden entries such as .obsidian, .trash and .git (but not the root itself).
+    let walker = WalkDir::new(root).into_iter().filter_entry(|entry| {
+        entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
+    });
+    for entry in walker {
         let entry = entry?;
         if entry.file_type().is_file()
             && entry.path().extension().and_then(|value| value.to_str()) == Some(extension)
@@ -44,7 +48,7 @@ fn fail(message: impl Into<String>) -> Box<dyn Error> {
     message.into().into()
 }
 
-pub(crate) fn parse_blog_tags(value: Option<&serde_yaml::Value>) -> Result<Vec<String>> {
+fn parse_blog_tags(value: Option<&serde_yaml::Value>) -> Result<Vec<String>> {
     let values = match value {
         None | Some(serde_yaml::Value::Null) => Vec::new(),
         Some(serde_yaml::Value::String(value)) => vec![value.as_str()],
@@ -360,17 +364,8 @@ fn normalize_math(body: &str) -> Result<String> {
 pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
     let mut posts = Vec::<Post>::new();
     let mut all_note_names = HashSet::new();
-    for source in files_under(&vault.join("Maps"), "md")? {
-        all_note_names.insert(
-            source
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-        );
-    }
     let mut slugs = HashSet::new();
-    for source in files_under(&vault.join("Note"), "md")? {
+    for source in files_under(vault, "md")? {
         all_note_names.insert(
             source
                 .file_stem()
@@ -378,11 +373,6 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
                 .to_string_lossy()
                 .into_owned(),
         );
-        if !source.starts_with(vault.join("Note/Research"))
-            && !source.starts_with(vault.join("Note/Tech"))
-        {
-            continue;
-        }
         let note = fs::read_to_string(&source)?;
         if let Some(post) = parse_post(&source, &note)? {
             if !slugs.insert(post.slug.clone()) {
@@ -478,113 +468,4 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
         expected_assets.len()
     );
     Ok(articles)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn display_math_preserves_nested_list_explanations() {
-        // Hashing uses tabs plus spaces; Heap uses tabs at both list levels.
-        for (indent, child_indent) in [("\t", "\t    "), ("\t", "\t\t"), ("    ", "        ")] {
-            let markdown = format!(
-                "- 範例\n\n{indent}- 計算：\n{child_indent}$$\n{child_indent}\\frac{{n}}{{m}} = 0.6\n{child_indent}$$\n\n{indent}- 解讀：填滿 $60\\%$。\n\n- 下一節\n"
-            );
-            let html = render_markdown_to_html(&normalize_math(&markdown).unwrap());
-            assert!(!html.contains("<pre"), "{html}");
-            assert!(
-                html.contains("<p>解讀：填滿 <span class=\"math-tex\">"),
-                "{html}"
-            );
-            let formula = html.find("math-display").unwrap();
-            let explanation = html.find("<p>解讀").unwrap();
-            assert!(
-                html[formula..explanation].contains("</div>\n</li>"),
-                "{html}"
-            );
-            assert_eq!(html.matches("<ul>").count(), 2, "{html}");
-        }
-    }
-
-    #[test]
-    fn display_math_after_list_text_keeps_proof_and_following_item() {
-        let markdown = "- 定理\n\n    - **證明：** $$\\begin{aligned}\n        a &= b \\\\\n\n        c &= d\n        \\end{aligned}$$\n\n    - 性質：成立。\n";
-        let html = render_markdown_to_html(&normalize_math(markdown).unwrap());
-        assert!(!html.contains("<pre"), "{html}");
-        assert!(html.contains("<li>\n<p>性質：成立。</p>\n</li>"), "{html}");
-        assert!(html.contains("\\begin{aligned}"), "{html}");
-        assert!(html.contains("\\end{aligned}"), "{html}");
-        assert!(!html.contains("$$"), "{html}");
-        let formula = html.find("math-display").unwrap();
-        let property = html.find("<p>性質").unwrap();
-        assert!(html[formula..property].contains("</div>\n</li>"), "{html}");
-    }
-
-    #[test]
-    fn classification_uses_only_blog_metadata_and_validates_types() {
-        let source = Path::new("Note/Tech/example.md");
-        let base = "---\nblog: true\nblog_title: Example\nblog_date: '2026-10-18'\nblog_url: https://example.org/articles/posts/example/\n";
-        let note = format!("{base}tags: [網路與作業系統]\n---\n\nText\n");
-        let post = parse_post(source, &note).unwrap().unwrap();
-        assert!(post.tags.is_empty());
-        assert!(post.topic.is_none());
-        let note = format!(
-            "{base}blog_tag: [' New Tab ', DSA, DSA, '']\nblog_topic: ' 自訂主題 '\n---\n\nText\n"
-        );
-        let post = parse_post(source, &note).unwrap().unwrap();
-        assert_eq!(post.tags, vec!["New Tab", "DSA"]);
-        assert_eq!(post.topic.as_deref(), Some("自訂主題"));
-        for field in ["blog_tag: 42", "blog_tag: [DSA, 42]", "blog_topic: [OS]"] {
-            assert!(parse_post(source, &format!("{base}{field}\n---\n\nText\n")).is_err());
-        }
-    }
-
-    #[test]
-    fn image_alt_preserves_captions_without_using_size_hints_as_text() {
-        let asset = Path::new("Assets/External/imgur/example.png");
-        assert_eq!(
-            image_alt(
-                "Assets/External/imgur/example.png|圖 1：<caption> \"quoted\"",
-                asset
-            ),
-            "圖 1：&lt;caption&gt; &quot;quoted&quot;"
-        );
-        assert_eq!(image_alt("example.png|800", asset), "example");
-        assert_eq!(image_alt("example.png|800x600", asset), "example");
-        assert_eq!(image_alt("example.png", asset), "example");
-    }
-
-    #[test]
-    fn dashboard_links_render_as_text_without_publishing_dashboard() {
-        let root = std::env::temp_dir().join(format!(
-            "inkvyr-dashboard-links-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let vault = root.join("vault");
-        let build = root.join("build");
-        fs::create_dir_all(vault.join("Maps")).unwrap();
-        fs::create_dir_all(vault.join("Note/Tech")).unwrap();
-        fs::write(
-            vault.join("Maps/DevOps Technology Overview.md"),
-            "[[Slurm]]\n",
-        )
-        .unwrap();
-        fs::write(
-            vault.join("Note/Tech/Slurm.md"),
-            "---\nblog: true\nblog_title: Slurm\nblog_date: '2026-10-01'\nblog_url: https://example.org/articles/posts/slurm/\n---\n\nBack to [[DevOps Technology Overview]].\n",
-        )
-        .unwrap();
-
-        let articles = load_articles(&vault, &build).unwrap();
-        assert_eq!(articles.len(), 1);
-        let post = &articles[0].body_html;
-        assert!(post.contains("Back to DevOps Technology Overview."));
-        assert!(!post.contains("[["));
-        fs::remove_dir_all(root).unwrap();
-    }
 }

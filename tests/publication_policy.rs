@@ -49,17 +49,24 @@ fn build(root: &Path) -> serde_json::Value {
 }
 
 #[test]
-fn publishes_only_explicitly_enabled_research_and_tech_notes() {
+fn publishes_explicitly_enabled_notes_anywhere_in_the_vault() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     write(root, "sites/public/favicon.svg", "<svg/>");
     write(root, "raw/my-vault/Maps/DSA Overview.md", "# 演算法\n");
+    write(root, "raw/my-vault/Note/Private/Private.md", "# Private\n");
     let research = "raw/my-vault/Note/Research/Research.md";
     write(root, research, &note("blog: true", "research"));
     write(
         root,
         "raw/my-vault/Note/Tech/Nested/Tech.md",
         &note("blog: true", "tech"),
+    );
+    write(root, "raw/my-vault/Root.md", &note("blog: true", "root"));
+    write(
+        root,
+        "raw/my-vault/Resources/Elsewhere.md",
+        &note("blog: true", "elsewhere"),
     );
     for (filename, marker) in [
         ("TagOnly", "tags: [Blog]"),
@@ -75,10 +82,8 @@ fn publishes_only_explicitly_enabled_research_and_tech_notes() {
         );
     }
     for path in [
-        "raw/my-vault/Note/Private/Private.md",
-        "raw/my-vault/Note/TechOther/Outside.md",
-        "raw/my-vault/Note/Root.md",
-        "raw/my-vault/Maps/Dashboard.md",
+        "raw/my-vault/.trash/Deleted.md",
+        "raw/my-vault/.obsidian/Hidden.md",
         "raw/web-clipper/Enabled.md",
     ] {
         write(root, path, &note("blog: true", "excluded"));
@@ -97,11 +102,14 @@ fn publishes_only_explicitly_enabled_research_and_tech_notes() {
 
     let manifest = build(root);
     let articles = manifest["articles"].as_array().unwrap();
-    assert_eq!(articles.len(), 2);
+    assert_eq!(articles.len(), 4);
     for article in articles {
         assert!(matches!(
             article["file"].as_str().unwrap(),
-            "Note/Research/Research.md" | "Note/Tech/Nested/Tech.md"
+            "Note/Research/Research.md"
+                | "Note/Tech/Nested/Tech.md"
+                | "Root.md"
+                | "Resources/Elsewhere.md"
         ));
     }
     let client = build_dir(root).join("client");
@@ -124,7 +132,7 @@ fn publishes_only_explicitly_enabled_research_and_tech_notes() {
         &note("blog: false\ntags: [Blog]", "research"),
     );
     let manifest = build(root);
-    assert_eq!(manifest["articles"].as_array().unwrap().len(), 1);
+    assert_eq!(manifest["articles"].as_array().unwrap().len(), 3);
     assert!(!client.join("articles/posts/research/index.html").exists());
     assert!(client.join("articles/posts/tech/index.html").exists());
     let llms = fs::read_to_string(client.join("llms.txt")).unwrap();

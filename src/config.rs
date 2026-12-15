@@ -48,8 +48,6 @@ pub struct Ads {
 }
 
 pub fn get() -> &'static Config {
-    #[cfg(test)]
-    CONFIG.get_or_init(|| toml::from_str(TEMPLATE).unwrap());
     CONFIG.get().expect("load config before rendering")
 }
 

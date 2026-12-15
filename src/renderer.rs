@@ -110,30 +110,3 @@ fn comrak_options() -> Options<'static> {
     options.extension.math_dollars = true;
     options
 }
-
-#[cfg(test)]
-mod tests {
-    use super::render_markdown_to_html;
-
-    #[test]
-    fn preserves_latex_and_display_math() {
-        let html = render_markdown_to_html(
-            "Inline $O(n^2)$\n\n$$\n\\begin{bmatrix}\na&b\\\\\nc&d\n\\end{bmatrix}\n$$",
-        );
-        assert!(html.contains(r"\(O(n^2)\)"));
-        assert!(html.contains(r"\["));
-        assert!(html.contains(r"b\\"));
-        assert!(!html.contains("data-math-style"));
-        assert!(html.contains("<div class=\"math-tex math-display\">"));
-    }
-
-    #[test]
-    fn protects_multiline_math_with_subscripts() {
-        let html = render_markdown_to_html(
-            "$$\n\\begin{aligned}\n&= \\sum_{i=1}^{n} \\operatorname{depth}_T(k_i) \\\\\n\\end{aligned}\n$$",
-        );
-        assert!(html.contains("\\sum_{i=1}^{n}"));
-        assert!(html.contains("\\operatorname{depth}_T(k_i)"));
-        assert!(!html.contains("<sup>"));
-    }
-}

@@ -41,7 +41,7 @@ cargo install --locked --path .
 inkvyr init
 ```
 
-`init` creates [a template](config.example.toml) at `~/.config/inkvyr/config.toml`. It never prompts or overwrites an existing file. Edit it to set your site details, HTTPS origin and absolute vault path (`~/` is supported). Point the path at the folder containing `Note/`.
+`init` creates [a template](config.example.toml) at `~/.config/inkvyr/config.toml`. It never prompts or overwrites an existing file. Edit it to set your site details, HTTPS origin and absolute vault path (`~/` is supported). Point the path at your vault root.
 
 ```sh
 inkvyr build
@@ -51,7 +51,7 @@ Run from any directory. Inkvyr reads only this configuration, not project files 
 
 ## Publishing notes
 
-Only notes under `Note/Research` and `Note/Tech` with explicit publication metadata are included. Linking to another note does not publish it. The URL must match `site.url` followed by `/articles/posts/<slug>/`.
+Any Markdown note in the vault with explicit publication metadata (`blog: true`) is included, regardless of folder. Hidden folders such as `.obsidian` and `.trash` are skipped. Linking to another note does not publish it. The URL must match `site.url` followed by `/articles/posts/<slug>/`.
 
 ```yaml
 ---

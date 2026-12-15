@@ -5,19 +5,24 @@ description: "Build, verify, and publish an Obsidian blog with Inkvyr. Use for I
 
 # Inkvyr
 
-## 確認來源
+## Check the source
 
-- 以 [Inkvyr](https://github.com/walle4561/Inkvyr) 為 CLI 上游。需要核對版本、安裝方式或程式行為時，用 GitHub 查看對應版本的 README 和原始碼。不要把 Vault 推到工具的原始碼倉庫。
-- 用 `command -v inkvyr` 確認 CLI。設定檔為 `~/.config/inkvyr/config.toml`。首次設定可用 `inkvyr init` 建立範本。核對 `vault.path`、`site.url` 與部署目標，勿輸出完整設定或憑證。
+- [Inkvyr](https://github.com/walle4561/Inkvyr) is the upstream for the CLI. To check a version, an install method or how the program behaves, read the README and source for that version on GitHub. Never push the vault to the tool's source repository.
+- Run `command -v inkvyr` to confirm the CLI is installed. The config file is `~/.config/inkvyr/config.toml`. For first-time setup, `inkvyr init` creates a template. Check `vault.path` (the vault root), `site.url` and the deploy target. Don't print the full config or any credentials.
 
-## 檢查文章
+## Check the note
 
-- 只處理指定的來源筆記。可發布範圍為 Vault 下的 `Note/Research/` 和 `Note/Tech/`。保留既有 metadata、引用與附件，勿因內部連結而啟用其他文章。
-- 核對 YAML 的 `blog: true`、非空白的 `blog_title`、日期 `blog_date`（YYYY-MM-DD）及唯一的 `blog_url`（站點 HTTPS 網址加 `/articles/posts/<slug>/`）。未要求公開時，不替私人筆記開啟發布。
-- 選填的 `blog_tag` 接受字串或字串清單，`blog_topic` 接受字串。不要從一般 tags 或 Maps 推定分類。
+- Only work on the source notes the user names. Any Markdown note in the vault can be published when its frontmatter has `blog: true`, whatever folder it's in. Hidden folders such as `.obsidian`, `.trash` and `.git` are skipped. Keep existing metadata, references and attachments. Linking to a note never publishes it, so don't turn on other notes just because they're linked.
+- Check the YAML frontmatter for these fields:
+  - `blog: true`, as a YAML boolean, not a string.
+  - A non-empty `blog_title`.
+  - `blog_date` in `YYYY-MM-DD` format.
+  - A unique `blog_url`: the site's HTTPS URL followed by `/articles/posts/<slug>/`.
+- Never turn on publishing for a private note unless the user asks for it to be public.
+- `blog_tag` is optional and accepts a string or a list of strings. `blog_topic` is optional and accepts a string. Don't guess categories from ordinary `tags` or from Maps.
 
-## 建置與發布
+## Build and publish
 
-1. 修改已發布文章後執行 `inkvyr build`。確認同步檔案已在本機，依建置輸出檢查文章、圖片、連結和站點索引。修正來源後重新建置，勿直接改產物。
-2. `inkvyr deploy` 會重新建置並透過 Cloudflare 部署整站。依使用者的發布要求或專案既有的自動同步授權執行。若只要求預覽、建置失敗、目標不明或發現非預期公開內容，停在部署前並說明原因。
-3. 部署後開啟實際文章網址，核對更新內容與資源。分別回報本機建置、部署及線上驗證結果，標明未執行或未能驗證的步驟。
+1. After you edit a published note, run `inkvyr build`. Make sure synced files are available locally. Use the build output to check the article, images, links and site indexes. If something is wrong, fix the source note and rebuild. Never edit the build output directly.
+2. `inkvyr deploy` rebuilds and deploys the whole site to Cloudflare. Only deploy when the user asks to publish or when the project already authorizes automatic sync. Stop before deploying and explain why if the user only wants a preview, the build fails, the target is unclear, or the build would publish content you didn't expect.
+3. After deploying, open the live article URL and check the updated content and assets. Report the local build, the deploy and the live check separately. Say which steps you skipped or couldn't verify.

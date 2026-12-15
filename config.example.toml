@@ -8,7 +8,7 @@ description = "Selected notes and articles."
 # domains = ["blog.example.org"]  # Optional: bind these hostnames to the Worker
 
 [vault]
-path = "~/Notes"  # Directory containing Note/
+path = "~/Notes"  # Vault root; notes with blog: true anywhere inside are published
 
 # [social]
 # linktree = "https://linktr.ee/example"

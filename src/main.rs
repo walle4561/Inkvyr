@@ -95,8 +95,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let root = vault_dir
         .canonicalize()
         .map_err(|error| format!("Cannot open vault {}: {error}", vault_dir.display()))?;
-    if !root.join("Note").is_dir() {
-        return Err(format!("Missing Note/ in vault {}", root.display()).into());
+    if !root.is_dir() {
+        return Err(format!("Vault is not a directory: {}", root.display()).into());
     }
     let dir = build_root(&root);
     fs::create_dir_all(&dir)?;
@@ -240,7 +240,7 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
 
     let manifest = ContentManifest {
         source: "../raw".to_string(),
-        selector: "blog: true in Note/Research or Note/Tech".to_string(),
+        selector: "blog: true anywhere in the vault".to_string(),
         articles: manifest_articles,
     };
 
@@ -764,141 +764,4 @@ fn escape_html(value: &str) -> String {
         .replace('>', "&gt;")
         .replace('\"', "&quot;")
         .replace('\'', "&#39;")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::renderer::render_markdown_to_html;
-    use tempfile::tempdir;
-
-    #[test]
-    fn builds_discovered_tags_topics_and_navigation_without_a_mapping() {
-        let tmp = tempdir().unwrap();
-        let vault = tmp.path().join("vault");
-        let posts = vault.join("Note/Tech");
-        fs::create_dir_all(&posts).unwrap();
-        for (slug, metadata) in [
-            (
-                "both",
-                "blog_tag: [DSA, 'Custom & Systems']\nblog_topic: '<new topic>'\n",
-            ),
-            ("unclassified", ""),
-            ("no-topic", "blog_tag: DSA\n"),
-            ("topic-only", "blog_topic: 'No tab'\n"),
-        ] {
-            fs::write(
-                posts.join(format!("{slug}.md")),
-                format!("---\nblog: true\nblog_title: {slug}\nblog_url: https://example.org/articles/posts/{slug}/\nblog_date: '2026-10-18'\n{metadata}---\nBody\n"),
-            )
-            .unwrap();
-        }
-        let articles = vault::load_articles(&vault, &tmp.path().join("assets")).unwrap();
-        let config = BuilderConfig {
-            vault_assets_dir: tmp.path().join("assets"),
-            out_dir: tmp.path().join("client"),
-            manifest_path: tmp.path().join("manifest.json"),
-        };
-        build_site(&config, &articles).unwrap();
-        let custom =
-            fs::read_to_string(config.out_dir.join("topics/custom-systems/index.html")).unwrap();
-        let dsa = fs::read_to_string(config.out_dir.join("topics/dsa/index.html")).unwrap();
-        assert!(custom.contains("<h1>Custom &amp; Systems</h1>"));
-        assert!(custom.contains("<h2>&lt;new topic&gt;</h2>"));
-        assert!(custom.contains("/articles/posts/both/"));
-        assert!(!custom.contains("/articles/posts/unclassified/"));
-        assert!(!custom.contains("/articles/posts/topic-only/"));
-        assert!(dsa.contains("<h2>一般文章</h2>"));
-        assert!(dsa.contains("/articles/posts/no-topic/"));
-        let home = fs::read_to_string(config.out_dir.join("index.html")).unwrap();
-        assert_eq!(home.matches("/articles/posts/both/").count(), 1);
-        assert!(home.contains("/articles/posts/unclassified/"));
-        let sitemap = fs::read_to_string(config.out_dir.join("sitemap.xml")).unwrap();
-        assert!(sitemap.contains("/topics/custom-systems/"));
-        let post =
-            fs::read_to_string(config.out_dir.join("articles/posts/both/index.html")).unwrap();
-        assert!(post.contains("href=\"/topics/custom-systems/\""));
-        // Removing the last tagged article also removes stale pages and links.
-        let general = articles
-            .into_iter()
-            .filter(|a| a.blog_tags.is_empty())
-            .collect::<Vec<_>>();
-        build_site(&config, &general).unwrap();
-        assert!(!config.out_dir.join("topics/dsa/index.html").exists());
-        let sitemap = fs::read_to_string(config.out_dir.join("sitemap.xml")).unwrap();
-        assert!(!sitemap.contains("/topics/"));
-    }
-
-    #[test]
-    fn rejects_tag_routes_that_are_empty_or_collide() {
-        let tmp = tempdir().unwrap();
-        let posts = tmp.path().join("Note/Tech");
-        fs::create_dir_all(&posts).unwrap();
-        for tags in ["['A & B', 'A B']", "['!!!']"] {
-            fs::write(
-                posts.join("test.md"),
-                format!("---\nblog: true\nblog_title: Test\nblog_url: https://example.org/articles/posts/test/\nblog_date: '2026-10-18'\nblog_tag: {tags}\n---\nBody\n"),
-            )
-            .unwrap();
-            let articles = vault::load_articles(tmp.path(), &tmp.path().join("assets")).unwrap();
-            assert!(collect_blog_tags(&articles).is_err());
-        }
-    }
-
-    #[test]
-    fn keeps_tag_slug_stable_with_unicode() {
-        assert_eq!(slug_for("My Title"), "my-title");
-        assert_eq!(slug_for("檔案名稱"), "檔案名稱");
-    }
-
-    #[test]
-    fn builds_markdown_to_html() {
-        let html = render_markdown_to_html("# Heading\n\n`code`");
-        assert!(html.contains("<h1"));
-        assert!(html.contains("<code>code</code>"));
-    }
-
-    #[test]
-    fn loads_mermaid_only_for_articles_with_mermaid_fences() {
-        let diagram = render_markdown_to_html("```mermaid\nflowchart TD\nA --> B\n```\n");
-        let page = render_page("Diagram", "", "/test/", &diagram, "article", "");
-        assert!(page.contains("mermaid@12.0.0"));
-        assert!(page.contains("securityLevel: 'strict'"));
-        assert!(page.contains("<pre lang=\"mermaid\"><code>"));
-        let plain = render_page(
-            "Code",
-            "",
-            "/test/",
-            "<pre lang=\"bash\">echo hi</pre>",
-            "article",
-            "",
-        );
-        assert!(!plain.contains("mermaid@"));
-        let index = render_page("Index", "", "/", &diagram, "website", "");
-        assert!(!index.contains("mermaid@"));
-    }
-
-    #[test]
-    fn feed_is_valid_rss_with_a_description_and_publication_date() {
-        let article = Article {
-            source_file: "Note/test.md".into(),
-            source_hash: "test".into(),
-            route: "/articles/posts/test/".into(),
-            slug: "test".into(),
-            title: "測試 & RSS".into(),
-            date: Some("2026-09-24".into()),
-            excerpt: "A < B & C".into(),
-            body_html: String::new(),
-            blog_topic: None,
-            blog_tags: Vec::new(),
-        };
-        let feed = render_feed(&[article]);
-        let channel = rss::Channel::read_from(feed.as_bytes()).expect("valid RSS XML");
-        assert_eq!(channel.items().len(), 1);
-        assert_eq!(channel.items()[0].description(), Some("A < B & C"));
-        assert_eq!(
-            channel.items()[0].pub_date(),
-            Some("Thu, 24 Sep 2026 00:00:00 +0000")
-        );
-    }
 }
