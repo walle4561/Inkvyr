@@ -649,15 +649,23 @@ fn render_page(
         svg.removeAttribute('height');
         svg.style.maxWidth = 'none';
         let level = 1;
-        // The frame has a fixed size; the diagram is fitted inside it and scrolls when zoomed.
+        // Like GitHub: fill the article width, let the frame follow the diagram's shape up to a
+        // height cap, then lock that frame so zooming scrolls inside it instead of growing it.
+        let frameWidth = 0;
         const apply = (next) => {
           const centreX = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
           const centreY = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
           level = clamp(next, 1, 4);
           const style = getComputedStyle(viewport);
-          const innerWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const innerHeight = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-          const fit = Math.min(1, innerWidth / size.width, innerHeight / size.height);
+          const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+          const innerWidth = viewport.offsetWidth - padX;
+          const maxHeight = Math.min(640, window.innerHeight * 0.75) - padY;
+          const fit = Math.min(1, innerWidth / size.width, maxHeight / size.height);
+          if (viewport.offsetWidth !== frameWidth) {
+            frameWidth = viewport.offsetWidth;
+            viewport.style.height = `${Math.ceil(size.height * fit + padY)}px`;
+          }
           svg.style.width = `${size.width * fit * level}px`;
           svg.style.height = `${size.height * fit * level}px`;
           viewport.scrollLeft = centreX * viewport.scrollWidth - viewport.clientWidth / 2;
@@ -758,7 +766,8 @@ fn render_page(
           event.preventDefault();
           const unit = event.deltaMode === 1 ? 16 : 1;
           if (event.ctrlKey) {
-            zoomAt(Math.exp(-event.deltaY * unit * 0.01), ...local(event));
+            // Trackpad pinch sends small deltas; a mouse wheel notch sends ~100, so cap each step.
+            zoomAt(Math.exp(-clamp(event.deltaY * unit, -30, 30) * 0.01), ...local(event));
           } else {
             view.x -= event.deltaX * unit;
             view.y -= event.deltaY * unit;
