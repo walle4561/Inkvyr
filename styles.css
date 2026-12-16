@@ -377,11 +377,47 @@ h1 {
 
 .prose .mermaid-diagram {
   margin: 1.5rem 0;
-  padding: 1rem;
-  overflow-x: auto;
   background: #fff;
   border: 1px solid var(--ink);
-  text-align: center;
+}
+
+.prose .mermaid-toolbar {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+  padding: 0.35rem 0.5rem;
+}
+
+.prose .mermaid-toolbar button {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  color: var(--ink);
+  cursor: pointer;
+  font: 0.8rem/1 var(--sans);
+  min-width: 2rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.prose .mermaid-toolbar button:is(:hover, :focus-visible) {
+  border-color: var(--ink);
+}
+
+.prose .mermaid-zoom-level {
+  color: var(--muted);
+  font: 0.75rem/1 var(--mono);
+  min-width: 3.2em;
+  text-align: right;
+}
+
+.prose .mermaid-viewport {
+  max-height: 80vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  -webkit-overflow-scrolling: touch;
 }
 
 .prose .mermaid-diagram svg {

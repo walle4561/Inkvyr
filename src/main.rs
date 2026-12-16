@@ -632,6 +632,37 @@ fn render_page(
     let mermaid_markup = if page_type == "article" && body.contains("<pre lang=\"mermaid\">") {
         r#"<script type="module">
       const diagrams = document.querySelectorAll('.prose pre[lang="mermaid"]');
+      function setupZoom(diagram, viewport) {
+        const svg = viewport.querySelector('svg');
+        const label = diagram.querySelector('.mermaid-zoom-level');
+        if (!svg) return;
+        const box = svg.viewBox && svg.viewBox.baseVal;
+        const naturalWidth = (box && box.width) || svg.getBoundingClientRect().width || 1;
+        let scale = null;
+        const fitScale = () => {
+          const style = getComputedStyle(viewport);
+          const available = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return available > 0 ? Math.min(1, available / naturalWidth) : 1;
+        };
+        const apply = () => {
+          const current = scale ?? fitScale();
+          svg.style.maxWidth = 'none';
+          svg.style.width = `${naturalWidth * current}px`;
+          svg.removeAttribute('height');
+          label.textContent = `${Math.round(current * 100)}%`;
+        };
+        diagram.querySelector('.mermaid-toolbar').addEventListener('click', (event) => {
+          const action = event.target.closest('button')?.dataset.zoom;
+          if (!action) return;
+          const current = scale ?? fitScale();
+          if (action === 'fit') scale = null;
+          if (action === 'in') scale = Math.min(4, current * 1.25);
+          if (action === 'out') scale = Math.max(0.25, current / 1.25);
+          apply();
+        });
+        new ResizeObserver(() => { if (scale === null) apply(); }).observe(viewport);
+        apply();
+      }
       try {
         const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@12.0.0/dist/mermaid.esm.min.mjs');
         mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' });
@@ -639,10 +670,18 @@ fn render_page(
         for (const [index, source] of diagrams.entries()) {
           try {
             const { svg } = await mermaid.render(`mermaid-diagram-${index}`, source.textContent);
-            const diagram = document.createElement('div');
+            const diagram = document.createElement('figure');
             diagram.className = 'mermaid-diagram';
-            diagram.innerHTML = svg;
+            diagram.innerHTML = `<div class="mermaid-toolbar" role="toolbar" aria-label="圖表縮放">
+              <button type="button" data-zoom="out" aria-label="縮小">−</button>
+              <button type="button" data-zoom="fit" aria-label="重設為適合寬度">適合</button>
+              <button type="button" data-zoom="in" aria-label="放大">+</button>
+              <span class="mermaid-zoom-level" aria-live="polite"></span>
+            </div><div class="mermaid-viewport"></div>`;
+            const viewport = diagram.querySelector('.mermaid-viewport');
+            viewport.innerHTML = svg;
             source.replaceWith(diagram);
+            setupZoom(diagram, viewport);
           } catch (error) {
             console.error('Mermaid diagram rendering failed', error);
           }
