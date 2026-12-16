@@ -377,34 +377,50 @@ h1 {
 
 .prose .mermaid-diagram {
   margin: 1.5rem 0;
-  padding: 2.4rem 1rem 1rem;
-  position: relative;
   background: #fff;
   border: 1px solid var(--ink);
 }
 
-.mermaid-fullscreen,
-.mermaid-close {
+.mermaid-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.prose .mermaid-toolbar {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+}
+
+.mermaid-toolbar button {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   color: var(--ink);
   cursor: pointer;
-  font: 0.8rem/1 var(--sans);
-  padding: 0.4rem 0.6rem;
-  position: absolute;
-  right: 0.5rem;
-  top: 0.5rem;
-  z-index: 1;
+  font: 0.85rem/1 var(--sans);
+  min-width: 2.2rem;
+  padding: 0.45rem 0.6rem;
 }
 
-.mermaid-fullscreen:is(:hover, :focus-visible),
-.mermaid-close:is(:hover, :focus-visible) {
+.mermaid-toolbar button:is(:hover, :focus-visible) {
   border-color: var(--ink);
 }
 
+.mermaid-toolbar button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.prose .mermaid-viewport {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 1rem;
+  -webkit-overflow-scrolling: touch;
+}
+
 .prose .mermaid-diagram svg {
-  cursor: zoom-in;
   display: block;
   max-width: 100%;
   height: auto;
@@ -418,6 +434,7 @@ h1 {
   margin: 0;
   max-height: none;
   max-width: none;
+  overflow: hidden;
   padding: 0;
   width: 100vw;
 }
@@ -426,26 +443,30 @@ h1 {
   background: rgb(0 0 0 / 0.6);
 }
 
-.mermaid-close {
-  font-size: 1rem;
+.mermaid-lightbox-toolbar {
   position: fixed;
   right: max(0.75rem, env(safe-area-inset-right));
   top: max(0.75rem, env(safe-area-inset-top));
 }
 
 .mermaid-stage {
-  align-items: center;
   cursor: grab;
-  display: flex;
   height: 100%;
-  justify-content: center;
   overflow: hidden;
+  position: relative;
   touch-action: none;
+  user-select: none;
   width: 100%;
 }
 
+.mermaid-stage:active {
+  cursor: grabbing;
+}
+
 .mermaid-stage svg {
-  flex: none;
-  max-height: 100%;
-  max-width: 100%;
+  left: 0;
+  max-width: none;
+  position: absolute;
+  top: 0;
+  transform-origin: 0 0;
 }

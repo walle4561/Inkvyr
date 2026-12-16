@@ -4,7 +4,7 @@ description = "Static site builder for Obsidian vaults."
 authors = ["Inkvyr contributors"]
 publish = false
 edition = "2021"
-version = "0.3.2"
+version = "0.3.3"
 license = "MIT"
 
 [dependencies]
