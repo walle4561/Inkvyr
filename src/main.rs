@@ -644,19 +644,28 @@ fn render_page(
         const svg = viewport.querySelector('svg');
         const zoomIn = diagram.querySelector('[data-action="in"]');
         const zoomOut = diagram.querySelector('[data-action="out"]');
+        const size = naturalSize(svg);
+        svg.removeAttribute('width');
+        svg.removeAttribute('height');
+        svg.style.maxWidth = 'none';
         let level = 1;
+        // The frame has a fixed size; the diagram is fitted inside it and scrolls when zoomed.
         const apply = (next) => {
-          const centre = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+          const centreX = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+          const centreY = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
           level = clamp(next, 1, 4);
           const style = getComputedStyle(viewport);
-          const inner = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          const fitWidth = Math.min(naturalSize(svg).width, inner);
-          svg.style.width = level === 1 ? '' : `${fitWidth * level}px`;
-          svg.style.maxWidth = level === 1 ? '' : 'none';
-          viewport.scrollLeft = centre * viewport.scrollWidth - viewport.clientWidth / 2;
+          const innerWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const innerHeight = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+          const fit = Math.min(1, innerWidth / size.width, innerHeight / size.height);
+          svg.style.width = `${size.width * fit * level}px`;
+          svg.style.height = `${size.height * fit * level}px`;
+          viewport.scrollLeft = centreX * viewport.scrollWidth - viewport.clientWidth / 2;
+          viewport.scrollTop = centreY * viewport.scrollHeight - viewport.clientHeight / 2;
           zoomIn.disabled = level >= 4;
           zoomOut.disabled = level <= 1;
         };
+        new ResizeObserver(() => apply(level)).observe(viewport);
         zoomIn.addEventListener('click', () => apply(level * 1.25));
         zoomOut.addEventListener('click', () => apply(level / 1.25));
         diagram.querySelector('[data-action="full"]').addEventListener('click', () => openFullscreen(svg));

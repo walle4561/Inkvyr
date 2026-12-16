@@ -414,17 +414,18 @@ h1 {
 }
 
 .prose .mermaid-viewport {
-  overflow-x: auto;
+  display: flex;
+  height: min(360px, 60vh);
+  overflow: auto;
   overscroll-behavior-inline: contain;
   padding: 1rem;
   -webkit-overflow-scrolling: touch;
 }
 
-.prose .mermaid-diagram svg {
+.prose .mermaid-viewport svg {
   display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto;
+  flex: none;
+  margin: auto;
 }
 
 .mermaid-lightbox {
