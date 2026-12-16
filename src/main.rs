@@ -632,36 +632,41 @@ fn render_page(
     let mermaid_markup = if page_type == "article" && body.contains("<pre lang=\"mermaid\">") {
         r#"<script type="module">
       const diagrams = document.querySelectorAll('.prose pre[lang="mermaid"]');
-      function setupZoom(diagram, viewport) {
-        const svg = viewport.querySelector('svg');
-        const label = diagram.querySelector('.mermaid-zoom-level');
-        if (!svg) return;
-        const box = svg.viewBox && svg.viewBox.baseVal;
-        const naturalWidth = (box && box.width) || svg.getBoundingClientRect().width || 1;
-        let scale = null;
-        const fitScale = () => {
-          const style = getComputedStyle(viewport);
-          const available = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          return available > 0 ? Math.min(1, available / naturalWidth) : 1;
-        };
-        const apply = () => {
-          const current = scale ?? fitScale();
-          svg.style.maxWidth = 'none';
-          svg.style.width = `${naturalWidth * current}px`;
-          svg.removeAttribute('height');
-          label.textContent = `${Math.round(current * 100)}%`;
-        };
-        diagram.querySelector('.mermaid-toolbar').addEventListener('click', (event) => {
-          const action = event.target.closest('button')?.dataset.zoom;
-          if (!action) return;
-          const current = scale ?? fitScale();
-          if (action === 'fit') scale = null;
-          if (action === 'in') scale = Math.min(4, current * 1.25);
-          if (action === 'out') scale = Math.max(0.25, current / 1.25);
-          apply();
-        });
-        new ResizeObserver(() => { if (scale === null) apply(); }).observe(viewport);
-        apply();
+      let lightbox;
+      async function openFullscreen(svg) {
+        if (!lightbox) {
+          lightbox = document.createElement('dialog');
+          lightbox.className = 'mermaid-lightbox';
+          lightbox.innerHTML = '<button type="button" class="mermaid-close" aria-label="關閉">✕</button><div class="mermaid-stage"></div>';
+          lightbox.querySelector('.mermaid-close').addEventListener('click', () => lightbox.close());
+          lightbox.addEventListener('close', () => {
+            lightbox.panzoom?.destroy();
+            lightbox.panzoom = null;
+            lightbox.querySelector('.mermaid-stage').replaceChildren();
+            document.documentElement.style.overflow = '';
+          });
+          document.body.append(lightbox);
+        }
+        const stage = lightbox.querySelector('.mermaid-stage');
+        const clone = svg.cloneNode(true);
+        stage.replaceChildren(clone);
+        document.documentElement.style.overflow = 'hidden';
+        lightbox.showModal();
+        try {
+          const { default: Panzoom } = await import('https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.6.2/dist/panzoom.es.js');
+          if (!lightbox.open || !clone.isConnected) return;
+          const box = svg.viewBox.baseVal;
+          const width = box?.width || svg.getBoundingClientRect().width;
+          const height = box?.height || svg.getBoundingClientRect().height;
+          const fit = 0.95 * Math.min(stage.clientWidth / width, stage.clientHeight / height);
+          Object.assign(clone.style, { width: `${width}px`, height: `${height}px`, maxWidth: 'none', maxHeight: 'none' });
+          const panzoom = Panzoom(clone, { canvas: true, startScale: fit, minScale: fit / 2, maxScale: Math.max(4, fit * 8) });
+          stage.addEventListener('wheel', panzoom.zoomWithWheel);
+          stage.addEventListener('dblclick', () => panzoom.reset());
+          lightbox.panzoom = { destroy() { stage.removeEventListener('wheel', panzoom.zoomWithWheel); panzoom.destroy(); } };
+        } catch (error) {
+          console.error('Pan and zoom could not load; showing the fitted diagram', error);
+        }
       }
       try {
         const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@12.0.0/dist/mermaid.esm.min.mjs');
@@ -672,16 +677,11 @@ fn render_page(
             const { svg } = await mermaid.render(`mermaid-diagram-${index}`, source.textContent);
             const diagram = document.createElement('figure');
             diagram.className = 'mermaid-diagram';
-            diagram.innerHTML = `<div class="mermaid-toolbar" role="toolbar" aria-label="圖表縮放">
-              <button type="button" data-zoom="out" aria-label="縮小">−</button>
-              <button type="button" data-zoom="fit" aria-label="重設為適合寬度">適合</button>
-              <button type="button" data-zoom="in" aria-label="放大">+</button>
-              <span class="mermaid-zoom-level" aria-live="polite"></span>
-            </div><div class="mermaid-viewport"></div>`;
-            const viewport = diagram.querySelector('.mermaid-viewport');
-            viewport.innerHTML = svg;
+            diagram.innerHTML = `<button type="button" class="mermaid-fullscreen">⛶ 全螢幕</button>${svg}`;
+            const open = () => openFullscreen(diagram.querySelector('svg'));
+            diagram.querySelector('.mermaid-fullscreen').addEventListener('click', open);
+            diagram.querySelector('svg').addEventListener('click', open);
             source.replaceWith(diagram);
-            setupZoom(diagram, viewport);
           } catch (error) {
             console.error('Mermaid diagram rendering failed', error);
           }

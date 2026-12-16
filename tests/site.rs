@@ -82,8 +82,8 @@ fn loads_mermaid_only_for_articles_with_mermaid_fences() {
     assert!(page.contains("mermaid@12.0.0"));
     assert!(page.contains("securityLevel: 'strict'"));
     assert!(page.contains("<pre lang=\"mermaid\"><code>"));
-    assert!(page.contains("mermaid-toolbar"));
-    assert!(page.contains("data-zoom=\"in\""));
+    assert!(page.contains("mermaid-fullscreen"));
+    assert!(page.contains("@panzoom/panzoom@4.6.2"));
     assert!(!site
         .read("articles/posts/code/index.html")
         .contains("mermaid@"));
