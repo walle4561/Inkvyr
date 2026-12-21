@@ -1,18 +1,18 @@
 class Inkvyr < Formula
   desc "Publish selected Obsidian notes as a static blog"
   homepage "https://github.com/walle4561/Inkvyr"
-  version "0.3.5"
+  version "0.4.0"
   license "MIT"
 
   on_macos do
     url "https://github.com/walle4561/Inkvyr/releases/download/v#{version}/inkvyr-aarch64-apple-darwin.tar.gz"
-    sha256 "0ed165c0bdba38d4a26714cbc71f8c6c568d7852b557f77de1d65fe0978941b2"
+    sha256 "637f66c3df12f44e68ff8b6aa4bf7151544b240f06a72c35ea149a3daecd15fb"
     depends_on arch: :arm64
   end
 
   on_linux do
     url "https://github.com/walle4561/Inkvyr/releases/download/v#{version}/inkvyr-x86_64-unknown-linux-gnu.tar.gz"
-    sha256 "4034a5e38e13211bc85c9c6b1046a2917ded9b232269c303cf8449deecf713b7"
+    sha256 "97f487e6e654138945a8800a9ac8a3e83d73ed94b6ca7f8994f3e2d0f815d2ce"
     depends_on arch: :x86_64
   end
 
