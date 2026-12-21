@@ -1,7 +1,7 @@
 use std::{fs, process::Command};
 
 #[test]
-fn init_only_creates_a_template_and_never_overwrites_edits() {
+fn init_creates_pages_and_template_and_never_overwrites_edits() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
     let run = |arg: &str| {
@@ -16,14 +16,17 @@ fn init_only_creates_a_template_and_never_overwrites_edits() {
     assert!(!run("build").status.success());
     assert!(!dir.exists());
     assert!(run("init").status.success());
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(dir.join("pages").is_dir());
     let template = fs::read_to_string(&path).unwrap();
     assert_eq!(template, include_str!("../config.example.toml"));
     let edited = template
         .replace("~/Notes", "~/my notes")
         .replace("Inkvyr", "A & B");
     fs::write(&path, &edited).unwrap();
+    let page = dir.join("pages/about.html");
+    fs::write(&page, "<h1>About</h1>").unwrap();
     assert!(run("init").status.success());
+    assert_eq!(fs::read_to_string(page).unwrap(), "<h1>About</h1>");
     assert_eq!(fs::read_to_string(&path).unwrap(), edited);
     fs::create_dir_all(root.join("my notes/Note/Tech")).unwrap();
     let output = run("build");
@@ -32,6 +35,9 @@ fn init_only_creates_a_template_and_never_overwrites_edits() {
     let client = std::path::Path::new(stdout.trim().rsplit_once("articles: ").unwrap().1);
     let html = fs::read_to_string(client.join("index.html")).unwrap();
     assert!(html.contains("A &amp; B"));
+    assert!(html.contains(r#"<html lang="zh-TW">"#));
+    assert!(html.contains("首頁"));
+    assert!(client.join("about/index.html").is_file());
     assert!(!client.join("ads.txt").exists());
     assert!(!client.join("config.toml").exists());
     assert!(!html.contains("googletagmanager.com"));

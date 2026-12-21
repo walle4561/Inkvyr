@@ -41,13 +41,19 @@ cargo install --locked --path .
 inkvyr init
 ```
 
-`init` creates [a template](config.example.toml) at `~/.config/inkvyr/config.toml`. It never prompts or overwrites an existing file. Edit it to set your site details, HTTPS origin and absolute vault path (`~/` is supported). Point the path at your vault root.
+`init` creates `~/.config/inkvyr/pages/` and [a template](config.example.toml) at `~/.config/inkvyr/config.toml`. It never prompts or overwrites an existing file. Edit it to set your site details, HTTPS origin and absolute vault path (`~/` is supported). Point the path at your vault root.
 
 ```sh
 inkvyr build
 ```
 
-Run from any directory. Inkvyr reads only this configuration, not project files or environment overrides. Optional `favicon.svg`, `publications.html` and `styles.css` beside the config replace the built-in assets. Only use trusted files: their contents become public.
+Run from any directory. Inkvyr reads only this configuration, not project files or environment overrides. Under `[site]`, set `language` to `zh-TW` (default) or `en` for the site interface. This does not translate your content. An optional `favicon.svg` beside the config replaces the default icon. Rules in `styles.css` are appended after the built-in styles.
+
+## Custom pages and indexes
+
+Place trusted HTML fragments directly in `~/.config/inkvyr/pages/`. Each visible regular `.html` file becomes public inside the site layout. For example, `my-work.html` adds **My Work** at `/my-work/`. The first nonempty `<h1>` overrides the filename-based title; the first nonempty `<p>` supplies the page description. Pages appear before tags in the navigation, sorted by filename. More than five tags are grouped under `/topics/`. Use lowercase ASCII letters and digits separated by single hyphens. `articles`, `topics` and `vault-assets` are reserved.
+
+Move any old `~/.config/inkvyr/publications.html` into `pages/`; there is no default Publications page. Rebuild after adding or removing files. Inkvyr generates `sitemap.xml` and the links in `llms.txt` automatically. To add public guidance before those links, set `notes` under `[llms]` in `config.toml`.
 
 ## Publishing notes
 
@@ -56,17 +62,20 @@ Any Markdown note in the vault with explicit publication metadata (`blog: true`)
 ```yaml
 ---
 blog: true
-blog_title: My first note
+blog_title: Debugging DNS in Docker
+blog_description: Compare DNS lookups on the host and inside a container to isolate a resolver failure.
 blog_date: '2026-01-01'
-blog_url: https://example.org/articles/posts/first-note/
+blog_url: https://example.org/articles/posts/debugging-dns-in-docker/
 ---
 ```
+
+`blog_description` is optional. Write a distinct summary of what the reader can learn or do. Inkvyr uses it for previews, RSS and page metadata, falling back to the first nonempty paragraph and then the title. For technical guides, include the tested environment, expected results and original sources in the article itself.
 
 Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. To enable Google Analytics 4, set `ga_id = "G-XXXXXXXXXX"` under `[site]` using your measurement ID. Omit it to disable analytics. Site details, embedded media, analytics and advertising IDs appear in the published site. Do not put credentials in the configuration.
 
 ## Cloudflare Workers Static Assets (optional)
 
-Set `worker = "my-blog"` under `[site]` to choose a Worker name. Keep `url` set to your public HTTPS origin. Both publication folders and at least one article are required. With a [supported Node.js version](https://developers.cloudflare.com/cf/get-started/):
+Set `worker = "my-blog"` under `[site]` to choose a Worker name. Keep `url` set to your public HTTPS origin. Deployment requires a readable vault and at least one published article. With a [supported Node.js version](https://developers.cloudflare.com/cf/get-started/):
 
 ```sh
 npm install -g cf

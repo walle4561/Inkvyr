@@ -12,15 +12,19 @@ pub struct Config {
     #[serde(default)]
     pub social: Social,
     pub adsense: Option<Ads>,
+    #[serde(default)]
+    pub llms: Llms,
     #[serde(skip)]
     pub styles: Option<String>,
     #[serde(skip)]
-    pub publications: Option<String>,
+    pub pages: Vec<Page>,
     #[serde(skip)]
     pub favicon: Option<String>,
 }
 #[derive(Deserialize)]
 pub struct Site {
+    #[serde(default)]
+    pub language: Language,
     pub title: String,
     pub url: String,
     #[serde(default)]
@@ -33,6 +37,29 @@ pub struct Site {
     #[serde(default)]
     pub domains: Vec<String>,
 }
+#[derive(Clone, Copy, Default, Deserialize)]
+pub enum Language {
+    #[serde(rename = "en")]
+    English,
+    #[default]
+    #[serde(rename = "zh-TW", alias = "zh-Hant")]
+    Traditional,
+}
+
+pub fn text(en: &'static str, tw: &'static str) -> &'static str {
+    match get().site.language {
+        Language::English => en,
+        Language::Traditional => tw,
+    }
+}
+
+/// A hand-written HTML page from `~/.config/inkvyr/pages/<slug>.html`.
+pub struct Page {
+    pub route: String,
+    pub title: String,
+    pub description: String,
+    pub html: String,
+}
 #[derive(Deserialize)]
 pub struct Vault {
     pub path: PathBuf,
@@ -40,6 +67,12 @@ pub struct Vault {
 #[derive(Default, Deserialize)]
 pub struct Social {
     pub linktree: String,
+}
+/// Free-form guidance placed at the top of `llms.txt`, before the generated links.
+#[derive(Default, Deserialize)]
+pub struct Llms {
+    #[serde(default)]
+    pub notes: String,
 }
 #[derive(Deserialize)]
 pub struct Ads {
@@ -57,12 +90,13 @@ fn dir() -> Result<PathBuf> {
 
 pub fn init() -> Result<()> {
     let dir = dir()?;
-    fs::create_dir_all(&dir)?;
+    fs::create_dir_all(dir.join("pages"))?;
     let path = dir.join("config.toml");
     if !path.try_exists()? {
         fs::File::create_new(&path)?.write_all(TEMPLATE.as_bytes())?;
     }
     println!("Edit {}", path.display());
+    println!("Optional public HTML pages: {}/pages/", dir.display());
     Ok(())
 }
 
@@ -108,9 +142,61 @@ pub fn load() -> Result<()> {
         })
     };
     c.styles = asset("styles.css")?;
-    c.publications = asset("publications.html")?;
     c.favicon = asset("favicon.svg")?;
+    c.pages = load_pages(&dir.join("pages"))?;
     CONFIG
         .set(c)
         .map_err(|_| "Configuration already loaded".into())
+}
+
+/// Routes owned by the generator; a page with one of these slugs would overwrite them.
+const RESERVED: &[&str] = &["articles", "topics", "vault-assets"];
+
+/// Every `*.html` directly inside `pages/` becomes `/<file stem>/`, sorted by file name.
+fn load_pages(dir: &std::path::Path) -> Result<Vec<Page>> {
+    if !dir.try_exists()? {
+        return Ok(Vec::new());
+    }
+
+    let valid = regex::Regex::new(r"^[a-z0-9]+(-[a-z0-9]+)*$")?;
+    let mut pages = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type()?.is_file() || path.extension().is_none_or(|ext| ext != "html") {
+            continue;
+        }
+        let slug = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        if slug.starts_with('.') {
+            continue;
+        }
+        if !valid.is_match(slug) || RESERVED.contains(&slug) {
+            return Err(format!(
+                "Invalid page file name {}: use lowercase letters, digits and hyphens, not {}",
+                path.display(),
+                RESERVED.join("/")
+            )
+            .into());
+        }
+        let html = fs::read_to_string(&path)?;
+        let document = scraper::Html::parse_fragment(&html);
+        let title = crate::first_text(&document, "h1").unwrap_or_else(|| {
+            slug.split('-')
+                .map(|word| format!("{}{}", word[..1].to_ascii_uppercase(), &word[1..]))
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        let description = crate::first_text(&document, "p").unwrap_or_else(|| title.clone());
+        pages.push(Page {
+            route: format!("/{slug}/"),
+            title,
+            description: crate::clip_excerpt(&description),
+            html,
+        });
+    }
+    pages.sort_by(|a, b| a.route.cmp(&b.route));
+    Ok(pages)
 }

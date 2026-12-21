@@ -1,4 +1,5 @@
 [site]
+language = "zh-TW"  # zh-TW or en
 title = "Inkvyr"
 url = "https://example.org"
 author = ""
@@ -9,6 +10,14 @@ description = "Selected notes and articles."
 
 [vault]
 path = "~/Notes"  # Vault root; notes with blog: true anywhere inside are published
+
+[llms]
+# Optional public description of your audience, topics, and how to cite your posts.
+# Inkvyr adds the site title, description, and links automatically.
+notes = ""
+
+# Put trusted HTML fragments in pages/ beside this file (e.g. pages/about.html).
+# Optional styles.css extends the built-in styles; favicon.svg replaces the icon.
 
 # [social]
 # linktree = "https://linktr.ee/example"

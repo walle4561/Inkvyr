@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
 mod config;
-use config::get as settings;
+use config::{get as settings, text as tr};
 mod deploy;
 mod renderer;
 mod vault;
@@ -141,53 +141,89 @@ fn sort_articles(articles: &mut [Article]) {
 
 fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<()> {
     let tags = collect_blog_tags(articles)?;
-    let navigation = render_tag_navigation(&tags);
+    let grouped = tags.len() > 5;
+    let topics = tr("Topics", "分類");
+    let navigation = if grouped {
+        render_navigation(&[BlogTag {
+            name: topics.into(),
+            route: "/topics/".into(),
+        }])
+    } else {
+        render_navigation(&tags)
+    };
     if config.out_dir.exists() {
         fs::remove_dir_all(&config.out_dir)?;
     }
     fs::create_dir_all(&config.out_dir)?;
 
-    write_output(
-        &config.out_dir.join("index.html"),
-        &render_home(articles, &navigation),
-    )?;
-    write_output(
-        &config.out_dir.join("articles/index.html"),
-        &render_archive(articles, &navigation),
-    )?;
-    write_output(
-        &config.out_dir.join("publications/index.html"),
-        &render_publications(&navigation),
-    )?;
-    for tag in &tags {
-        write_output(
-            &config
-                .out_dir
-                .join(tag.route.trim_start_matches('/'))
-                .join("index.html"),
-            &render_tag_page(tag, articles, &navigation),
+    let mut sitemap = String::new();
+    let mut write_page = |route: &str, html: String| {
+        let path = config
+            .out_dir
+            .join(route.trim_start_matches('/'))
+            .join("index.html");
+        sitemap.push_str(&format!(
+            "<url><loc>{}</loc></url>",
+            escape_html(&page_url(route))
+        ));
+        write_output(&path, &html)
+    };
+    write_page("/", render_home(articles, &navigation))?;
+    write_page("/articles/", render_archive(articles, &navigation))?;
+    for page in &settings().pages {
+        write_page(
+            &page.route,
+            render_page(
+                &page.title,
+                &page.description,
+                &page.route,
+                &page.html,
+                "website",
+                &navigation,
+            ),
         )?;
+    }
+    if grouped {
+        let links = tags
+            .iter()
+            .map(|tag| {
+                format!(
+                    r#"<li><a href="{}">{}</a></li>"#,
+                    tag.route,
+                    escape_html(&tag.name)
+                )
+            })
+            .collect::<String>();
+        let body = format!("<h1>{topics}</h1><ul>{links}</ul>");
+        write_page(
+            "/topics/",
+            render_page(topics, topics, "/topics/", &body, "website", &navigation),
+        )?;
+    }
+    for tag in &tags {
+        write_page(&tag.route, render_tag_page(tag, articles, &navigation))?;
     }
     write_output(
         &config.out_dir.join("404.html"),
         &render_page(
-            "Not found",
-            "The requested page could not be found.",
+            tr("Not found", "找不到頁面"),
+            tr(
+                "The requested page could not be found.",
+                "找不到你要的頁面。",
+            ),
             "/404.html",
-            r#"<section class="intro"><div class="eyebrow">404</div><h1>Page not found.</h1><p><a href="/articles/">Browse the archive</a></p></section>"#,
+            &format!(
+                r#"<section class="intro"><div class="eyebrow">404</div><h1>{}</h1><p><a href="/articles/">{}</a></p></section>"#,
+                tr("Page not found.", "找不到頁面"),
+                tr("Browse the archive", "瀏覽所有文章")
+            ),
             "website",
             &navigation,
         ),
     )?;
 
     for article in articles {
-        let article_page = render_post(article, &navigation);
-        write_output(
-            &config
-                .out_dir
-                .join(format!("articles/posts/{}/index.html", article.slug)),
-            &article_page,
-        )?;
+        write_page(&article.route, render_post(article, &navigation))?;
     }
 
     if let Some(ad) = &settings().adsense {
@@ -213,7 +249,9 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
     )?;
     write_output(
         &config.out_dir.join("sitemap.xml"),
-        &render_sitemap(articles),
+        &format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{sitemap}</urlset>"#
+        ),
     )?;
     fs::write(
         config.out_dir.join("favicon.svg"),
@@ -292,6 +330,7 @@ fn render_feed(articles: &[Article]) -> String {
         })
         .collect::<Vec<_>>();
     rss::ChannelBuilder::default()
+        .language(Some(tr("en", "zh-TW").to_owned()))
         .title(settings().site.title.as_str())
         .link(site_url())
         .description(settings().site.description.as_str())
@@ -301,23 +340,28 @@ fn render_feed(articles: &[Article]) -> String {
 }
 
 fn render_llms(articles: &[Article], tags: &[BlogTag]) -> String {
-    let mut text = format!(
-        "# {}\n\n\
-> {}\n\n\
-內容以繁體中文為主，包含英文術語與程式碼。這些是學習筆記與實作紀錄；涉及指令、套件或部署設定時，請對照文章日期、版本與文中引用的原始來源。論文狀態以 Publications 頁的標示為準。\n\n\
-以下連結指向公開 HTML 頁面。\n\n\
-## 網站入口\n\n", settings().site.title, settings().site.description,
-    );
-    text.push_str(&llms_link("文章總覽", "/articles/"));
-    text.push_str(&llms_link("Publications：論文與投稿狀態", "/publications/"));
+    let mut text = format!("# {}\n\n", settings().site.title);
+    if !settings().site.description.is_empty() {
+        text.push_str(&format!("> {}\n\n", settings().site.description));
+    }
+    let notes = settings().llms.notes.trim();
+    if !notes.is_empty() {
+        text.push_str(notes);
+        text.push_str("\n\n");
+    }
+    text.push_str(tr("## Pages\n\n", "## 網站入口\n\n"));
+    text.push_str(&llms_link(tr("Archive", "文章總覽"), "/articles/"));
+    for page in &settings().pages {
+        text.push_str(&llms_link(&page.title, &page.route));
+    }
     if !tags.is_empty() {
-        text.push_str("\n## 分類\n\n");
+        text.push_str(tr("\n## Topics\n\n", "\n## 分類\n\n"));
         for tag in tags {
             text.push_str(&llms_link(&tag.name, &tag.route));
         }
     }
     if !articles.is_empty() {
-        text.push_str("\n## 近期文章\n\n");
+        text.push_str(tr("\n## Recent posts\n\n", "\n## 近期文章\n\n"));
         for article in articles.iter().take(10) {
             text.push_str(&llms_link(&article.title, &article.route));
         }
@@ -334,35 +378,15 @@ fn llms_link(title: &str, route: &str) -> String {
     format!("- [{title}](<{}>)\n", page_url(route))
 }
 
-fn render_sitemap(articles: &[Article]) -> String {
-    let mut urls = vec![
-        "/".to_string(),
-        "/articles/".to_string(),
-        "/publications/".to_string(),
-    ];
-    // The same validated metadata generates pages, navigation, and sitemap entries.
-    urls.extend(
-        collect_blog_tags(articles)
-            .expect("validated blog tags")
-            .into_iter()
-            .map(|tag| tag.route),
-    );
-    urls.extend(articles.iter().map(|a| a.route.clone()));
-    let entries = urls
-        .into_iter()
-        .map(|pathname| format!("<url><loc>{}</loc></url>", page_url(&pathname)))
-        .collect::<String>();
-    format!(
-        "{}<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{}</urlset>",
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#, entries
-    )
-}
-
 fn render_home(articles: &[Article], navigation: &str) -> String {
     let list = render_post_list(articles, false);
     let mut body = String::new();
     body.push_str("<section>");
-    body.push_str(r#"<div class="section-heading"><h2>Recent posts</h2><a href="/articles/">All posts</a></div>"#);
+    body.push_str(&format!(
+        r#"<div class="section-heading"><h2>{}</h2><a href="/articles/">{}</a></div>"#,
+        tr("Recent posts", "近期文章"),
+        tr("All posts", "所有文章")
+    ));
     body.push_str(&list);
     body.push_str("</section>");
     render_page(
@@ -375,25 +399,11 @@ fn render_home(articles: &[Article], navigation: &str) -> String {
     )
 }
 
-fn render_publications(navigation: &str) -> String {
-    render_page(
-        "Publications",
-        "Journal and conference papers.",
-        "/publications/",
-        settings()
-            .publications
-            .as_deref()
-            .unwrap_or(include_str!("../publications.html")),
-        "website",
-        navigation,
-    )
-}
-
 fn render_archive(articles: &[Article], navigation: &str) -> String {
     let list = render_post_list(articles, true);
     render_page(
-        "Archive",
-        "All published posts.",
+        tr("Archive", "文章總覽"),
+        tr("All published posts.", "所有已發布的文章。"),
         "/articles/",
         &list,
         "website",
@@ -430,9 +440,16 @@ fn collect_blog_tags(articles: &[Article]) -> std::io::Result<Vec<BlogTag>> {
     Ok(tags)
 }
 
-fn render_tag_navigation(tags: &[BlogTag]) -> String {
-    tags.iter()
-        .map(|tag| format!("<a href=\"{}\">{}</a>", tag.route, escape_html(&tag.name)))
+/// Custom pages first (by file name), then discovered tags.
+fn render_navigation(tags: &[BlogTag]) -> String {
+    let pages = settings()
+        .pages
+        .iter()
+        .map(|page| (&page.route, &page.title));
+    let tags = tags.iter().map(|tag| (&tag.route, &tag.name));
+    pages
+        .chain(tags)
+        .map(|(route, name)| format!("<a href=\"{route}\">{}</a>", escape_html(name)))
         .collect::<Vec<_>>()
         .join("\n        ")
 }
@@ -454,7 +471,7 @@ fn render_tag_page(tag: &BlogTag, articles: &[Article], navigation: &str) -> Str
     );
     for (topic, posts) in groups {
         let heading = if topic.is_empty() {
-            "一般文章"
+            tr("General", "一般文章")
         } else {
             &topic
         };
@@ -466,7 +483,7 @@ fn render_tag_page(tag: &BlogTag, articles: &[Article], navigation: &str) -> Str
     }
     render_page(
         &tag.name,
-        &format!("{} articles.", tag.name),
+        &format!("{}{}", tag.name, tr(" articles.", "相關文章。")),
         &tag.route,
         &body,
         "website",
@@ -475,23 +492,18 @@ fn render_tag_page(tag: &BlogTag, articles: &[Article], navigation: &str) -> Str
 }
 
 fn render_post(article: &Article, navigation: &str) -> String {
-    let deck = format!(
-        r#"<p class="post-deck">{}</p>"#,
-        escape_html(&article.excerpt)
-    );
+    let back = tr("Back to the archive", "返回文章總覽");
     let body = format!(
-        r#"<article class="post" lang="zh-Hant">
+        r#"<article class="post">
     <header class="post-header">
       {}
       <h1>{}</h1>
-      {}
     </header>
     <div class="prose">{}</div>
-    <footer class="post-footer"><a href="/articles/">Back to the archive</a></footer>{}
+    <footer class="post-footer"><a href="/articles/">{back}</a></footer>{}
   </article>"#,
         post_meta(article),
         escape_html(&article.title),
-        deck,
         article.body_html,
         settings().adsense.as_ref().map(|ad| format!(r#"<div class="site-ad">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={0}" crossorigin="anonymous"></script>
@@ -538,9 +550,9 @@ fn render_post_list(articles: &[Article], compact: bool) -> String {
 fn post_meta(article: &Article) -> String {
     let date = match &article.date {
         Some(value) => format!(r#"<time datetime="{}">{}</time>"#, value, value),
-        None => "<span>Undated</span>".to_string(),
+        None => tr("Undated", "無日期").to_string(),
     };
-    format!("<div class=\"post-meta\">{date} · Post</div>")
+    format!("<div class=\"post-meta\">{date}</div>")
 }
 
 fn render_page(
@@ -570,7 +582,11 @@ fn render_page(
     let name = escape_html(&site.title);
     let tagline = escape_html(&site.description);
     let author = escape_html(&site.author);
-    let styles = settings().styles.as_deref().unwrap_or(STYLES);
+    let styles = settings().styles.as_deref().unwrap_or_default();
+    let language = tr("en", "zh-TW");
+    let nav_label = tr("Primary navigation", "主選單");
+    let home = tr("Home", "首頁");
+    let archive = tr("Archive", "文章總覽");
     let link = &settings().social.linktree;
     let social = if link.is_empty() {
         String::new()
@@ -631,6 +647,7 @@ fn render_page(
     };
     let mermaid_markup = if page_type == "article" && body.contains("<pre lang=\"mermaid\">") {
         r#"<script type="module">
+      const en = document.documentElement.lang === 'en';
       const diagrams = document.querySelectorAll('.prose pre[lang="mermaid"]');
       const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
       const naturalSize = (svg) => {
@@ -687,10 +704,10 @@ fn render_page(
           lightbox.className = 'mermaid-lightbox';
           lightbox.innerHTML = `<div class="mermaid-stage"></div>
             <div class="mermaid-toolbar mermaid-lightbox-toolbar">
-              <button type="button" data-action="in" aria-label="放大">＋</button>
-              <button type="button" data-action="fit">重設</button>
-              <button type="button" data-action="out" aria-label="縮小">−</button>
-              <button type="button" data-action="close" aria-label="關閉">✕</button>
+              <button type="button" data-action="in" aria-label="${en ? 'Zoom in' : '放大'}">＋</button>
+              <button type="button" data-action="fit">${en ? 'Reset' : '重設'}</button>
+              <button type="button" data-action="out" aria-label="${en ? 'Zoom out' : '縮小'}">−</button>
+              <button type="button" data-action="close" aria-label="${en ? 'Close' : '關閉'}">✕</button>
             </div>`;
           document.body.append(lightbox);
           setupLightbox(lightbox);
@@ -824,10 +841,10 @@ fn render_page(
             const { svg } = await mermaid.render(`mermaid-diagram-${index}`, source.textContent);
             const diagram = document.createElement('figure');
             diagram.className = 'mermaid-diagram';
-            diagram.innerHTML = `<div class="mermaid-toolbar" role="toolbar" aria-label="圖表檢視">
-                <button type="button" data-action="in" aria-label="放大">＋</button>
-                <button type="button" data-action="full">⛶ 全螢幕</button>
-                <button type="button" data-action="out" aria-label="縮小">−</button>
+            diagram.innerHTML = `<div class="mermaid-toolbar" role="toolbar" aria-label="${en ? 'Diagram viewer' : '圖表檢視'}">
+                <button type="button" data-action="in" aria-label="${en ? 'Zoom in' : '放大'}">＋</button>
+                <button type="button" data-action="full">⛶ ${en ? 'Fullscreen' : '全螢幕'}</button>
+                <button type="button" data-action="out" aria-label="${en ? 'Zoom out' : '縮小'}">−</button>
               </div><div class="mermaid-viewport">${svg}</div>`;
             source.replaceWith(diagram);
             setupInline(diagram);
@@ -844,7 +861,7 @@ fn render_page(
     };
     format!(
         r##"<!doctype html>
-<html lang="en">
+<html lang="{language}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -857,7 +874,8 @@ fn render_page(
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#ffffff">
-    <style>{styles}</style>
+    <style>{STYLES}
+{styles}</style>
     <meta property="og:type" content="{}">
     <meta property="og:title" content="{}">
     <meta property="og:description" content="{}">
@@ -869,17 +887,16 @@ fn render_page(
     <header class="site-header">
       <a class="site-title" href="/">{name}</a>
       <p class="site-description">{tagline}</p>
-      <nav class="site-nav" aria-label="Primary navigation">
-        <a href="/">Home</a>
-        <a href="/articles/">Archive</a>
-        <a href="/publications/">Publications</a>
+      <nav class="site-nav" aria-label="{nav_label}">
+        <a href="/">{home}</a>
+        <a href="/articles/">{archive}</a>
         {navigation}
         {social}
         <a href="/feed.xml">RSS</a>
     </nav>
   </header>
     <main class="site-main">{}</main>
-    <footer class="site-footer">{name} · Notes for later.</footer>
+    <footer class="site-footer">{name}</footer>
     {}
   </body>
 </html>
@@ -919,6 +936,21 @@ fn slug_for(name: &str) -> String {
     }
     slug = slug.trim_matches('-').to_string();
     slug
+}
+
+fn first_text(document: &scraper::Html, selector: &str) -> Option<String> {
+    let selector = scraper::Selector::parse(selector).expect("static selector");
+    document
+        .select(&selector)
+        .map(|element| {
+            element
+                .text()
+                .collect::<String>()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .find(|text| !text.is_empty())
 }
 
 fn clip_excerpt(input: &str) -> String {

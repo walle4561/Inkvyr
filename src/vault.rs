@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use regex::{Captures, Regex};
 use walkdir::WalkDir;
 
-use crate::{clip_excerpt, renderer::render_markdown_to_html, sha256_hex, sort_articles, Article};
+use crate::{
+    clip_excerpt, config::text, renderer::render_markdown_to_html, sha256_hex, sort_articles,
+    Article,
+};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -16,6 +19,7 @@ struct Post {
     source_hash: String,
     name: String,
     title: String,
+    description: Option<String>,
     slug: String,
     date: String,
     topic: Option<String>,
@@ -109,17 +113,16 @@ fn parse_post(source: &Path, note: &str) -> Result<Option<Post>> {
     if title.trim().is_empty() {
         return Err(fail(format!("Empty blog title in {}", source.display())));
     }
-    let topic = match properties.get("blog_topic") {
-        None | Some(serde_yaml::Value::Null) => None,
-        Some(serde_yaml::Value::String(value)) => {
-            let value = value.trim();
-            (!value.is_empty()).then(|| value.to_string())
-        }
-        _ => {
-            return Err(fail(format!(
-                "blog_topic must be a string in {}",
+    let optional_text = |key: &str| -> Result<Option<String>> {
+        match properties.get(key) {
+            None | Some(serde_yaml::Value::Null) => Ok(None),
+            Some(serde_yaml::Value::String(value)) => {
+                Ok((!value.trim().is_empty()).then(|| value.trim().to_string()))
+            }
+            _ => Err(fail(format!(
+                "{key} must be a string in {}",
                 source.display()
-            )))
+            ))),
         }
     };
     let tags = parse_blog_tags(properties.get("blog_tag"))
@@ -139,7 +142,8 @@ fn parse_post(source: &Path, note: &str) -> Result<Option<Post>> {
         title,
         slug,
         date: date.to_string(),
-        topic,
+        topic: optional_text("blog_topic")?,
+        description: optional_text("blog_description")?,
         tags,
         body: body.to_string(),
     }))
@@ -233,13 +237,13 @@ fn convert_format(body: &str) -> Result<String> {
         if let Some(capture) = callout.captures(&converted) {
             let label = if capture[3].is_empty() {
                 match &capture[2].to_ascii_lowercase()[..] {
-                    "note" => "筆記",
-                    "info" => "資訊",
-                    "tip" => "提示",
-                    "warning" => "注意",
-                    "important" => "重點",
-                    "example" => "範例",
-                    "question" => "問題",
+                    "note" => text("Note", "筆記"),
+                    "info" => text("Info", "資訊"),
+                    "tip" => text("Tip", "提示"),
+                    "warning" => text("Warning", "注意"),
+                    "important" => text("Important", "重點"),
+                    "example" => text("Example", "範例"),
+                    "question" => text("Question", "問題"),
                     _ => &capture[2],
                 }
             } else {
@@ -434,6 +438,11 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             .strip_prefix(vault)?
             .to_string_lossy()
             .replace('\\', "/");
+        let body_html = render_markdown_to_html(&body);
+        let description = post
+            .description
+            .clone()
+            .or_else(|| crate::first_text(&scraper::Html::parse_fragment(&body_html), "p"));
         articles.push(Article {
             source_file: relative.to_string(),
             source_hash: post.source_hash.clone(),
@@ -441,8 +450,8 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             slug: post.slug.clone(),
             title: post.title.clone(),
             date: Some(post.date.clone()),
-            excerpt: clip_excerpt(&format!("{}的重點整理。", post.title)),
-            body_html: render_markdown_to_html(&body),
+            excerpt: clip_excerpt(description.as_deref().unwrap_or(&post.title)),
+            body_html,
             blog_topic: post.topic.clone(),
             blog_tags: post.tags.clone(),
         });

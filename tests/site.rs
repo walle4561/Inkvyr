@@ -3,6 +3,95 @@ mod common;
 use common::Site;
 
 #[test]
+fn discovers_only_custom_pages_and_indexes_rendered_routes() {
+    let mut site = Site::new();
+    site.post("test.md", "test", "blog_tag: Rust\n", "Body");
+    site.write(".config/inkvyr/publications.html", "legacy");
+    site.build();
+    assert!(!site.exists("publications/index.html"));
+    site.write(".config/inkvyr/pages/my-work.html", "<h1>Projects</h1>");
+    site.write(".config/inkvyr/pages/sub/draft.html", "private");
+    site.write(".config/inkvyr/pages/.hidden.html", "private");
+    let config = site
+        .vault()
+        .parent()
+        .unwrap()
+        .join(".config/inkvyr/config.toml");
+    let toml = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        config,
+        format!("{toml}\n[llms]\nnotes = 'Custom guidance'\n"),
+    )
+    .unwrap();
+    site.build();
+    assert!(site
+        .read("my-work/index.html")
+        .contains("<h1>Projects</h1>"));
+    assert!(site
+        .read("index.html")
+        .contains(r#"href="/my-work/">Projects</a>"#));
+    let llms = site.read("llms.txt");
+    assert!(llms.contains("Custom guidance") && llms.contains("/my-work/"));
+    let sitemap = site.read("sitemap.xml");
+    assert_eq!(sitemap.matches("<loc>").count(), 5);
+    for route in [
+        "/",
+        "/articles/",
+        "/my-work/",
+        "/topics/rust/",
+        "/articles/posts/test/",
+    ] {
+        assert!(sitemap.contains(&format!("<loc>https://example.org{route}</loc>")));
+    }
+}
+
+#[test]
+fn localizes_navigation_and_extracts_plain_text_metadata() {
+    let mut site = Site::new();
+    site.write(
+        ".config/inkvyr/config.toml",
+        "[site]\nlanguage='en'\ntitle='Site'\nurl='https://example.org'\n[vault]\npath='~/vault'\n",
+    );
+    site.write(
+        ".config/inkvyr/pages/cv.html",
+        "<h1><em>CV</em></h1><p>A &amp; <b>B</b></p>",
+    );
+    site.write(".config/inkvyr/styles.css", ".custom { color: red; }");
+    site.post(
+        "test.md",
+        "test",
+        "blog_tag: [a,b,c,d,e,f]\n",
+        "# Heading\n\nFirst **paragraph** & more.\n\nSecond.",
+    );
+    site.post(
+        "other.md",
+        "other",
+        "blog_description: 'Chosen summary'\n",
+        "Ignored",
+    );
+    site.build();
+    let home = site.read("index.html");
+    assert!(home.contains(r#"<html lang="en">"#));
+    assert!(home.contains(r#"href="/topics/">Topics</a>"#));
+    assert!(site.read("topics/index.html").contains("/topics/f/"));
+    assert!(home.contains("First paragraph &amp; more."));
+    assert!(home.contains("Chosen summary"));
+    assert!(home.contains(r#"href="/cv/">CV</a>"#));
+    assert!(home.find(".site-nav {").unwrap() < home.find(".custom {").unwrap());
+    assert!(site
+        .read("cv/index.html")
+        .contains(r#"name="description" content="A &amp; B""#));
+    assert!(site.read("llms.txt").contains("## Recent posts"));
+}
+
+#[test]
+fn rejects_reserved_page_names() {
+    let site = Site::new();
+    site.write(".config/inkvyr/pages/articles.html", "conflict");
+    assert!(site.build_fails().contains("Invalid page file name"));
+}
+
+#[test]
 fn builds_discovered_tags_topics_and_navigation_without_a_mapping() {
     let mut site = Site::new();
     for (slug, metadata) in [
@@ -104,6 +193,6 @@ fn feed_is_valid_rss_with_a_description_and_publication_date() {
     assert_eq!(channel.items().len(), 1);
     let item = &channel.items()[0];
     assert_eq!(item.title(), Some("測試 & RSS"));
-    assert_eq!(item.description(), Some("測試 & RSS的重點整理。"));
+    assert_eq!(item.description(), Some("Body"));
     assert_eq!(item.pub_date(), Some("Thu, 24 Sep 2026 00:00:00 +0000"));
 }
