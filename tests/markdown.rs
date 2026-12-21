@@ -42,6 +42,40 @@ fn toc_uses_rendered_heading_ids_and_escapes_labels() {
 }
 
 #[test]
+fn math_in_summaries_is_rendered_only_in_html() {
+    let mut site = Site::new();
+    site.post("plain.md", "plain", "", "Costs $5 and $10.");
+    site.build();
+    assert!(!site.read("index.html").contains("MathJax-script"));
+    site.post("kmp.md", "kmp", "", "在文字 $T$ 裡找出模式 $P$。");
+    site.post(
+        "custom.md",
+        "custom",
+        "blog_description: 'Compare $x < y$ and \\(a \\le b\\)'\n",
+        "Body",
+    );
+    site.post(
+        "long.md",
+        "long",
+        "",
+        &format!("{} $a+b+c$ more", "文".repeat(184)),
+    );
+    site.build();
+    let home = site.read("index.html");
+    assert!(home.contains("MathJax-script"));
+    assert!(home.contains(r#"class="math-tex tex2jax_process">\(T\)</span>"#));
+    assert!(home.contains(r"\(x &lt; y\)"));
+    assert!(home.contains(r"\(a+b+c\)</span>..."));
+    assert!(site
+        .read("articles/posts/kmp/index.html")
+        .contains(r#"name="description" content="在文字 T 裡找出模式 P。""#));
+    assert!(site.read("feed.xml").contains("在文字 T 裡找出模式 P。"));
+    assert!(site
+        .read("articles/posts/custom/index.html")
+        .contains("Compare x &lt; y and a ≤ b"));
+}
+
+#[test]
 fn preserves_latex_and_display_math() {
     let html = render("Inline $O(n^2)$\n\n$$\n\\begin{bmatrix}\na&b\\\\\nc&d\n\\end{bmatrix}\n$$");
     assert!(html.contains(r"\(O(n^2)\)"), "{html}");

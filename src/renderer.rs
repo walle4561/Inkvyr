@@ -1,4 +1,72 @@
 use comrak::{markdown_to_html, Options};
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// Keep math intact for the homepage, but never put TeX delimiters in metadata.
+pub fn excerpt(input: &str) -> (String, String) {
+    static MATH: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?s)\\\((.+?)\\\)|\\\[(.+?)\\\]|\$\$(.+?)\$\$|\$([^\s$](?:[^$]*?[^\s$])?)\$")
+            .unwrap()
+    });
+    let mut end = if input.chars().nth(190).is_some() {
+        input.char_indices().nth(187).unwrap().0
+    } else {
+        input.len()
+    };
+    let mut plain = String::new();
+    let mut html = String::new();
+    let mut start = 0;
+    for captures in MATH.captures_iter(input) {
+        let span = captures.get(0).unwrap();
+        if span.start() >= end {
+            break;
+        }
+        // End on a complete formula, even when the length limit falls inside it.
+        end = end.max(span.end());
+        let before = &input[start..span.start()];
+        let tex = captures.iter().skip(1).flatten().next().unwrap().as_str();
+        plain.push_str(before);
+        plain.push_str(&plain_math(tex));
+        html.push_str(&crate::escape_html(before));
+        html.push_str(&format!(
+            r#"<span class="math-tex tex2jax_process">\({}\)</span>"#,
+            crate::escape_html(tex)
+        ));
+        start = span.end();
+    }
+    plain.push_str(&input[start..end]);
+    html.push_str(&crate::escape_html(&input[start..end]));
+    if end < input.len() {
+        plain.push_str("...");
+        html.push_str("...");
+    }
+    (crate::clip_excerpt(&plain), html)
+}
+
+fn plain_math(tex: &str) -> String {
+    static COMMAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\([a-zA-Z]+|.)").unwrap());
+    static FRACTION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\\frac\{([^{}]*)\}\{([^{}]*)\}").unwrap());
+    let tex = FRACTION.replace_all(tex, "($1)/($2)");
+    COMMAND
+        .replace_all(&tex, |c: &regex::Captures| {
+            match &c[1] {
+                "dots" | "ldots" | "cdots" => "…",
+                "langle" => "⟨",
+                "rangle" => "⟩",
+                "ge" | "geq" => "≥",
+                "le" | "leq" => "≤",
+                "to" | "rightarrow" => "→",
+                "times" => "×",
+                "cdot" => "·",
+                "text" | "mathrm" | "left" | "right" => "",
+                ";" | "," | " " => " ",
+                other => other,
+            }
+            .to_owned()
+        })
+        .replace(['{', '}'], "")
+}
 
 pub fn render_markdown_to_html(markdown: &str) -> String {
     let protected = protect_display_math(markdown);

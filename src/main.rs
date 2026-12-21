@@ -31,6 +31,7 @@ struct Article {
     title: String,
     date: Option<String>,
     excerpt: String,
+    excerpt_html: String,
     body_html: String,
     toc: String,
     blog_topic: Option<String>,
@@ -551,7 +552,7 @@ fn render_post_list(articles: &[Article], compact: bool) -> String {
     let class_name = if compact {
         "post-list compact"
     } else {
-        "post-list"
+        "post-list tex2jax_ignore"
     };
     let mut out = String::new();
     out.push_str(r#"<ol class=""#);
@@ -566,7 +567,7 @@ fn render_post_list(articles: &[Article], compact: bool) -> String {
             escape_html(&article.title)
         ));
         if !compact {
-            out.push_str(&format!(r#"<p>{}</p>"#, escape_html(&article.excerpt)));
+            out.push_str(&format!("<p>{}</p>", article.excerpt_html));
         }
         out.push_str("</li>");
     }
@@ -678,7 +679,8 @@ fn render_page(
     } else {
         format!("{title} | {}", site.title)
     };
-    let math_markup = if page_type == "article" && (body.contains("math-tex") || body.contains('$'))
+    let math_markup = if body.contains("class=\"math-tex")
+        || (article.is_some() && body.contains('$'))
     {
         r#"<script>
       window.MathJax = {
@@ -691,7 +693,7 @@ fn render_page(
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
     <script>
       window.addEventListener('load', () => {
-        const prose = document.querySelector('.prose');
+        const prose = document.querySelector('.prose, .post-list');
         if (!prose) return;
 
         let pending = false;

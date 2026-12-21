@@ -83,7 +83,7 @@ blog_url: https://example.org/articles/posts/debugging-dns-in-docker/
 ---
 ```
 
-`blog_description` is optional. Write a distinct summary of what the reader can learn or do. Inkvyr uses it for previews, RSS and page metadata, falling back to the first nonempty paragraph and then the title. For technical guides, include the tested environment, expected results and original sources in the article itself.
+`blog_description` is optional. Write a distinct summary of what the reader can learn or do. Inkvyr uses it for previews, RSS and page metadata, falling back to the first nonempty paragraph and then the title. The homepage renders math in summaries with MathJax; RSS and search metadata use a plain-text approximation. For technical guides, include the tested environment, expected results and original sources in the article itself.
 
 Articles with at least three H2/H3 headings get a collapsible table of contents. Code blocks (except Mermaid) have a copy button on HTTPS or localhost. Select an unlinked image to enlarge it, then select it again to zoom or press Escape to close. No configuration is required.
 

@@ -6,10 +6,7 @@ use std::path::{Path, PathBuf};
 use regex::{Captures, Regex};
 use walkdir::WalkDir;
 
-use crate::{
-    clip_excerpt, config::text, renderer::render_markdown_to_html, sha256_hex, sort_articles,
-    Article,
-};
+use crate::{config::text, renderer::render_markdown_to_html, sha256_hex, sort_articles, Article};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -446,6 +443,8 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             .description
             .clone()
             .or_else(|| crate::first_text(&document, "p"));
+        let (excerpt, excerpt_html) =
+            crate::renderer::excerpt(description.as_deref().unwrap_or(&post.title));
         articles.push(Article {
             source_file: relative.to_string(),
             source_hash: post.source_hash.clone(),
@@ -453,7 +452,8 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             slug: post.slug.clone(),
             title: post.title.clone(),
             date: Some(post.date.clone()),
-            excerpt: clip_excerpt(description.as_deref().unwrap_or(&post.title)),
+            excerpt,
+            excerpt_html,
             body_html,
             toc: crate::render_toc(&document),
             blog_topic: post.topic.clone(),
