@@ -23,6 +23,6 @@ description: "Build, verify, and publish an Obsidian blog with Inkvyr. Use for I
 
 ## Build and publish
 
-1. After you edit a published note, run `inkvyr build`. Make sure synced files are available locally. Use the build output to check the article, images, links and site indexes. If something is wrong, fix the source note and rebuild. Never edit the build output directly.
+1. Run `inkvyr check` to validate metadata, internal links, anchors and images. For local browser previews use `inkvyr serve` (loopback only). After you edit a published note, run `inkvyr build`. Make sure synced files are available locally. Use the build output to check the article, images, links and site indexes. If something is wrong, fix the source note and rebuild. Never edit the build output directly.
 2. `inkvyr deploy` rebuilds and deploys the whole site to Cloudflare. Only deploy when the user asks to publish or when the project already authorizes automatic sync. Stop before deploying and explain why if the user only wants a preview, the build fails, the target is unclear, or the build would publish content you didn't expect.
 3. After deploying, open the live article URL and check the updated content and assets. Report the local build, the deploy and the live check separately. Say which steps you skipped or couldn't verify.

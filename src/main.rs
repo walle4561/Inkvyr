@@ -8,7 +8,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
+mod check;
 mod config;
+mod serve;
 use config::{get as settings, text as tr};
 mod deploy;
 mod renderer;
@@ -30,6 +32,7 @@ struct Article {
     date: Option<String>,
     excerpt: String,
     body_html: String,
+    toc: String,
     blog_topic: Option<String>,
     blog_tags: Vec<String>,
 }
@@ -50,7 +53,6 @@ struct ContentArticleManifest {
 
 #[derive(Debug, Clone)]
 struct BuilderConfig {
-    vault_assets_dir: PathBuf,
     out_dir: PathBuf,
     manifest_path: PathBuf,
 }
@@ -66,27 +68,32 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE: &str = "inkvyr <init|build|deploy>";
+    const USAGE: &str =
+        "inkvyr <init|check|build|serve|deploy>\n  inkvyr serve [--port PORT]  (default: 8000)";
     let mut args = env::args().skip(1);
-    if args.len() > 1 {
+    let command = args.next().unwrap_or_default();
+    let mut port = 8000;
+    if command == "serve" && args.len() == 2 && args.next().as_deref() == Some("--port") {
+        port = args.next().ok_or(USAGE)?.parse::<u16>()?;
+    }
+    if args.len() != 0 {
         return Err(USAGE.into());
     }
-    let deploy = match args.next().as_deref() {
-        Some("init") => return config::init(),
-        Some("build") => false,
-        Some("deploy") => true,
-        Some("--version" | "-V") => {
+    match command.as_str() {
+        "init" => return config::init(),
+        "check" | "build" | "serve" | "deploy" => (),
+        "--version" | "-V" => {
             println!("inkvyr {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
-        None | Some("-h" | "--help") => {
+        "" | "-h" | "--help" => {
             println!("{USAGE}");
             return Ok(());
         }
         _ => return Err(USAGE.into()),
     };
     config::load()?;
-    let worker = if deploy {
+    let worker = if command == "deploy" {
         Some(deploy::worker()?)
     } else {
         None
@@ -102,19 +109,31 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&dir)?;
     let lock = fs::File::create(dir.join("build.lock"))?;
     lock.try_lock()?;
+    // Stage on the same filesystem so publishing the build never copies assets twice.
+    let staging = tempfile::tempdir_in(&dir)?;
     let config = BuilderConfig {
-        vault_assets_dir: dir.join("vault-assets"),
-        out_dir: dir.join("client"),
-        manifest_path: dir.join("content-manifest.json"),
+        out_dir: staging.path().join("client"),
+        manifest_path: staging.path().join("content-manifest.json"),
     };
-    if config.vault_assets_dir.exists() {
-        fs::remove_dir_all(&config.vault_assets_dir)?;
-    }
-    let articles = vault::load_articles(&root, &config.vault_assets_dir)?;
+    let articles = vault::load_articles(&root, &config.out_dir.join("vault-assets"))?;
     build_site(&config, &articles)?;
-    println!("{} articles: {}", articles.len(), config.out_dir.display());
+    if command == "check" {
+        return check::run(&config.out_dir);
+    }
+    let output = dir.join("client");
+    if output.exists() {
+        fs::remove_dir_all(&output)?;
+    }
+    fs::rename(&config.out_dir, &output)?;
+    fs::rename(&config.manifest_path, dir.join("content-manifest.json"))?;
+    staging.close()?;
+    println!("{} articles: {}", articles.len(), output.display());
+    if command == "serve" {
+        drop(lock);
+        return serve::run(&output, port);
+    }
     if let Some(worker) = worker {
-        deploy::publish(worker, &root, &config.out_dir, articles.len())?;
+        deploy::publish(worker, &root, &output, articles.len())?;
     }
     Ok(())
 }
@@ -151,11 +170,6 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
     } else {
         render_navigation(&tags)
     };
-    if config.out_dir.exists() {
-        fs::remove_dir_all(&config.out_dir)?;
-    }
-    fs::create_dir_all(&config.out_dir)?;
-
     let mut sitemap = String::new();
     let mut write_page = |route: &str, html: String| {
         let path = config
@@ -235,6 +249,10 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
             ),
         )?;
     }
+    write_output(
+        &config.out_dir.join("article.js"),
+        include_str!("../public/article.js"),
+    )?;
     write_output(&config.out_dir.join("feed.xml"), &render_feed(articles))?;
     write_output(
         &config.out_dir.join("llms.txt"),
@@ -260,12 +278,6 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
             .as_deref()
             .unwrap_or(include_str!("../public/favicon.svg")),
     )?;
-    if config.vault_assets_dir.exists() {
-        copy_tree(
-            &config.vault_assets_dir,
-            &config.out_dir.join("vault-assets"),
-        )?;
-    }
 
     let manifest_articles = articles
         .iter()
@@ -286,21 +298,6 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
         serde_json::to_string_pretty(&manifest).unwrap_or_else(|_| "{}".to_string());
     write_output(&config.manifest_path, &(manifest_json + "\n"))?;
 
-    Ok(())
-}
-
-fn copy_tree(source: &Path, destination: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(destination)?;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let path = entry.path();
-        let target = destination.join(entry.file_name());
-        if path.is_dir() {
-            copy_tree(&path, &target)?;
-        } else if path.is_file() {
-            fs::copy(path, target)?;
-        }
-    }
     Ok(())
 }
 
@@ -491,6 +488,33 @@ fn render_tag_page(tag: &BlogTag, articles: &[Article], navigation: &str) -> Str
     )
 }
 
+fn render_toc(document: &scraper::Html) -> String {
+    let selector = scraper::Selector::parse("h2[id], h3[id]").expect("static selector");
+    let mut items = String::new();
+    let mut count = 0;
+    for heading in document.select(&selector) {
+        let id = heading.attr("id").unwrap_or_default();
+        let title = heading.text().collect::<String>();
+        if id.is_empty() || title.trim().is_empty() {
+            continue;
+        }
+        items.push_str(&format!(
+            r##"<li class="toc-{}"><a href="#{}">{}</a></li>"##,
+            heading.value().name(),
+            escape_html(id),
+            escape_html(title.trim())
+        ));
+        count += 1;
+    }
+    if count < 3 {
+        return String::new();
+    }
+    let label = tr("Table of contents", "文章目錄");
+    format!(
+        r#"<details class="toc" open><summary>{label}</summary><nav aria-label="{label}"><ul>{items}</ul></nav></details>"#
+    )
+}
+
 fn render_post(article: &Article, navigation: &str) -> String {
     let back = tr("Back to the archive", "返回文章總覽");
     let body = format!(
@@ -499,11 +523,14 @@ fn render_post(article: &Article, navigation: &str) -> String {
       {}
       <h1>{}</h1>
     </header>
+    {}
     <div class="prose">{}</div>
     <footer class="post-footer"><a href="/articles/">{back}</a></footer>{}
-  </article>"#,
+  </article>
+  <script defer src="/article.js"></script>"#,
         post_meta(article),
         escape_html(&article.title),
+        article.toc,
         article.body_html,
         settings().adsense.as_ref().map(|ad| format!(r#"<div class="site-ad">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={0}" crossorigin="anonymous"></script>

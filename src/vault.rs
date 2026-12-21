@@ -102,7 +102,9 @@ fn parse_post(source: &Path, note: &str) -> Result<Option<Post>> {
         .get("blog_date")
         .and_then(serde_yaml::Value::as_str)
         .unwrap_or_default();
-    if !Regex::new(r"^\d{4}-\d{2}-\d{2}$")?.is_match(date) {
+    if !Regex::new(r"^\d{4}-\d{2}-\d{2}$")?.is_match(date)
+        || chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err()
+    {
         return Err(fail(format!("Invalid blog date in {}", source.display())));
     }
     let title = properties
@@ -439,10 +441,11 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             .to_string_lossy()
             .replace('\\', "/");
         let body_html = render_markdown_to_html(&body);
+        let document = scraper::Html::parse_fragment(&body_html);
         let description = post
             .description
             .clone()
-            .or_else(|| crate::first_text(&scraper::Html::parse_fragment(&body_html), "p"));
+            .or_else(|| crate::first_text(&document, "p"));
         articles.push(Article {
             source_file: relative.to_string(),
             source_hash: post.source_hash.clone(),
@@ -452,23 +455,10 @@ pub fn load_articles(vault: &Path, assets_dir: &Path) -> Result<Vec<Article>> {
             date: Some(post.date.clone()),
             excerpt: clip_excerpt(description.as_deref().unwrap_or(&post.title)),
             body_html,
+            toc: crate::render_toc(&document),
             blog_topic: post.topic.clone(),
             blog_tags: post.tags.clone(),
         });
-    }
-    for entry in fs::read_dir(assets_dir)? {
-        let path = entry?.path();
-        if path.is_file()
-            && !expected_assets.contains(
-                &path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-            )
-        {
-            fs::remove_file(path)?;
-        }
     }
     sort_articles(&mut articles);
     println!(

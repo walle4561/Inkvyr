@@ -49,6 +49,18 @@ inkvyr build
 
 Run from any directory. Inkvyr reads only this configuration, not project files or environment overrides. Under `[site]`, set `language` to `zh-TW` (default) or `en` for the site interface. This does not translate your content. An optional `favicon.svg` beside the config replaces the default icon. Rules in `styles.css` are appended after the built-in styles.
 
+## Check and preview
+
+```sh
+inkvyr check
+inkvyr serve                  # http://127.0.0.1:8000/
+inkvyr serve --port 8080
+```
+
+`check` builds in a temporary directory without replacing your last build. It validates publication metadata, routes and embedded assets, then checks same-origin links, HTML anchors and images. It exits nonzero on errors. External URLs are not fetched. This is a separate audit, not a deployment prerequisite.
+
+`serve` builds first, then serves only the generated site on the loopback interface. Run `inkvyr build` in another terminal and refresh to see edits. Stop with Ctrl+C. Neither command deploys.
+
 ## Custom pages and indexes
 
 Place trusted HTML fragments directly in `~/.config/inkvyr/pages/`. Each visible regular `.html` file becomes public inside the site layout. For example, `my-work.html` adds **My Work** at `/my-work/`. The first nonempty `<h1>` overrides the filename-based title; the first nonempty `<p>` supplies the page description. Pages appear before tags in the navigation, sorted by filename. More than five tags are grouped under `/topics/`. Use lowercase ASCII letters and digits separated by single hyphens. `articles`, `topics` and `vault-assets` are reserved.
@@ -72,6 +84,8 @@ blog_url: https://example.org/articles/posts/debugging-dns-in-docker/
 ```
 
 `blog_description` is optional. Write a distinct summary of what the reader can learn or do. Inkvyr uses it for previews, RSS and page metadata, falling back to the first nonempty paragraph and then the title. For technical guides, include the tested environment, expected results and original sources in the article itself.
+
+Articles with at least three H2/H3 headings get a collapsible table of contents. Code blocks (except Mermaid) have a copy button on HTTPS or localhost. Select an unlinked image to enlarge it, then select it again to zoom or press Escape to close. No configuration is required.
 
 Make sure cloud-synced files are available locally. Review the output directory printed by `build` before deploying. To enable Google Analytics 4, set `ga_id = "G-XXXXXXXXXX"` under `[site]` using your measurement ID. Omit it to disable analytics. Site details, embedded media, analytics and advertising IDs appear in the published site. Do not put credentials in the configuration.
 

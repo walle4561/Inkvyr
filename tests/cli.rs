@@ -67,6 +67,6 @@ fn help_and_version_work_without_setup() {
     );
     assert!(String::from_utf8(run("--help").stdout)
         .unwrap()
-        .contains("init|build|deploy"));
+        .contains("init|check|build|serve|deploy"));
     assert!(!run("preview").status.success());
 }

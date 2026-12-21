@@ -19,6 +19,29 @@ fn builds_markdown_to_html() {
 }
 
 #[test]
+fn toc_uses_rendered_heading_ids_and_escapes_labels() {
+    let mut site = Site::new();
+    site.post(
+        "long.md",
+        "long",
+        "",
+        "# Intro\n\n## A & **B**\n\n# Intro\n\n```rust\nfn main() {}\n```",
+    );
+    site.post("short.md", "short", "", "# Intro\n\n## Details");
+    site.build();
+    let page = site.read("articles/posts/long/index.html");
+    assert!(page.contains("<summary>文章目錄</summary>"));
+    assert!(page.contains(r##"href="#intro-1">Intro</a>"##));
+    assert!(page.contains(">A &amp; B</a>"));
+    assert!(page.contains(r#"src="/article.js""#));
+    assert!(site.exists("article.js"));
+    assert!(!site
+        .read("articles/posts/short/index.html")
+        .contains("<summary>"));
+    assert!(!site.read("index.html").contains("/article.js"));
+}
+
+#[test]
 fn preserves_latex_and_display_math() {
     let html = render("Inline $O(n^2)$\n\n$$\n\\begin{bmatrix}\na&b\\\\\nc&d\n\\end{bmatrix}\n$$");
     assert!(html.contains(r"\(O(n^2)\)"), "{html}");
