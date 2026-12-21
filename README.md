@@ -55,6 +55,8 @@ Place trusted HTML fragments directly in `~/.config/inkvyr/pages/`. Each visible
 
 Move any old `~/.config/inkvyr/publications.html` into `pages/`; there is no default Publications page. Rebuild after adding or removing files. Inkvyr generates `sitemap.xml` and the links in `llms.txt` automatically. To add public guidance before those links, set `notes` under `[llms]` in `config.toml`.
 
+Inkvyr embeds Schema.org JSON-LD on the homepage (`WebSite`) and article pages (`BlogPosting`). Set `site.author` to include a `Person` on both. If supplied, `social.linktree` is the author's public profile URL. No separate About page is required.
+
 ## Publishing notes
 
 Any Markdown note in the vault with explicit publication metadata (`blog: true`) is included, regardless of folder. Hidden folders such as `.obsidian` and `.trash` are skipped. Linking to another note does not publish it. The URL must match `site.url` followed by `/articles/posts/<slug>/`.

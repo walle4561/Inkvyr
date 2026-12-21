@@ -178,7 +178,7 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
                 &page.description,
                 &page.route,
                 &page.html,
-                "website",
+                None,
                 &navigation,
             ),
         )?;
@@ -197,7 +197,7 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
         let body = format!("<h1>{topics}</h1><ul>{links}</ul>");
         write_page(
             "/topics/",
-            render_page(topics, topics, "/topics/", &body, "website", &navigation),
+            render_page(topics, topics, "/topics/", &body, None, &navigation),
         )?;
     }
     for tag in &tags {
@@ -217,7 +217,7 @@ fn build_site(config: &BuilderConfig, articles: &[Article]) -> std::io::Result<(
                 tr("Page not found.", "找不到頁面"),
                 tr("Browse the archive", "瀏覽所有文章")
             ),
-            "website",
+            None,
             &navigation,
         ),
     )?;
@@ -394,7 +394,7 @@ fn render_home(articles: &[Article], navigation: &str) -> String {
         &settings().site.description,
         "/",
         &body,
-        "website",
+        None,
         navigation,
     )
 }
@@ -406,7 +406,7 @@ fn render_archive(articles: &[Article], navigation: &str) -> String {
         tr("All published posts.", "所有已發布的文章。"),
         "/articles/",
         &list,
-        "website",
+        None,
         navigation,
     )
 }
@@ -486,7 +486,7 @@ fn render_tag_page(tag: &BlogTag, articles: &[Article], navigation: &str) -> Str
         &format!("{}{}", tag.name, tr(" articles.", "相關文章。")),
         &tag.route,
         &body,
-        "website",
+        None,
         navigation,
     )
 }
@@ -515,7 +515,7 @@ fn render_post(article: &Article, navigation: &str) -> String {
         &article.excerpt,
         &article.route,
         &body,
-        "article",
+        Some(article),
         navigation,
     )
 }
@@ -555,14 +555,64 @@ fn post_meta(article: &Article) -> String {
     format!("<div class=\"post-meta\">{date}</div>")
 }
 
+fn json_ld(pathname: &str, article: Option<&Article>) -> String {
+    use serde_json::json;
+
+    let site = &settings().site;
+    let mut data = if let Some(post) = article {
+        let mut data = json!({
+            "@type": "BlogPosting",
+            "headline": post.title,
+            "description": post.excerpt,
+            "mainEntityOfPage": page_url(pathname),
+            "isPartOf": {"@id": page_url("/#website")},
+        });
+        if let Some(date) = &post.date {
+            data["datePublished"] = json!(date);
+        }
+        data
+    } else if pathname == "/" {
+        json!({
+            "@type": "WebSite",
+            "@id": page_url("/#website"),
+            "name": site.title,
+            "description": site.description,
+        })
+    } else {
+        return String::new();
+    };
+    data["@context"] = json!("https://schema.org");
+    data["url"] = json!(page_url(pathname));
+    data["inLanguage"] = json!(tr("en", "zh-TW"));
+    if !site.author.trim().is_empty() {
+        let mut author =
+            json!({"@type": "Person", "@id": page_url("/#author"), "name": site.author});
+        let link = settings().social.linktree.trim();
+        if !link.is_empty() {
+            author["url"] = json!(link);
+            author["sameAs"] = json!([link]);
+        }
+        data["author"] = author;
+    }
+    // Prevent user content containing </script> from closing the HTML element.
+    let json = data.to_string().replace('<', "\\u003c");
+    format!(r#"<script type="application/ld+json">{json}</script>"#)
+}
+
 fn render_page(
     title: &str,
     description: &str,
     pathname: &str,
     body: &str,
-    page_type: &str,
+    article: Option<&Article>,
     navigation: &str,
 ) -> String {
+    let page_type = if article.is_some() {
+        "article"
+    } else {
+        "website"
+    };
+    let structured_data = json_ld(pathname, article);
     let site = &settings().site;
     let analytics = site
         .ga_id
@@ -880,6 +930,7 @@ fn render_page(
     <meta property="og:title" content="{}">
     <meta property="og:description" content="{}">
     <meta property="og:url" content="{}">
+    {structured_data}
     {}
     {analytics}
   </head>

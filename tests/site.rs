@@ -2,6 +2,49 @@ mod common;
 
 use common::Site;
 
+fn structured_data(html: &str) -> serde_json::Value {
+    let (_, script) = html
+        .split_once(r#"<script type="application/ld+json">"#)
+        .unwrap();
+    serde_json::from_str(script.split_once("</script>").unwrap().0).unwrap()
+}
+
+#[test]
+fn links_articles_to_site_and_author_using_safe_json_ld() {
+    let mut site = Site::new();
+    site.post(
+        "note.md",
+        "note",
+        "blog_description: 'A </script> & B'\n",
+        "Body",
+    );
+    site.build();
+    let post = structured_data(&site.read("articles/posts/note/index.html"));
+    assert_eq!(post["@type"], "BlogPosting");
+    assert_eq!(post["description"], "A </script> & B");
+    assert_eq!(post["inLanguage"], "zh-TW");
+    assert_eq!(post["datePublished"], "2026-10-18");
+    assert_eq!(post["url"], "https://example.org/articles/posts/note/");
+    assert!(post.get("author").is_none());
+    assert!(!site
+        .read("articles/index.html")
+        .contains("application/ld+json"));
+
+    site.write(".config/inkvyr/config.toml", "[site]\ntitle='Site'\nlanguage='en'\nauthor='A & B'\nurl='https://example.org/'\n[social]\nlinktree='https://linktr.ee/example'\n[vault]\npath='~/vault'\n");
+    site.build();
+    let home = structured_data(&site.read("index.html"));
+    let post = structured_data(&site.read("articles/posts/note/index.html"));
+    assert_eq!(home["@type"], "WebSite");
+    assert_eq!(home["@id"], "https://example.org/#website");
+    assert_eq!(post["isPartOf"]["@id"], home["@id"]);
+    assert_eq!(post["inLanguage"], "en");
+    assert_eq!(home["author"], post["author"]);
+    assert_eq!(post["author"]["@type"], "Person");
+    assert_eq!(post["author"]["name"], "A & B");
+    assert_eq!(post["author"]["url"], "https://linktr.ee/example");
+    assert_eq!(post["author"]["sameAs"][0], post["author"]["url"]);
+}
+
 #[test]
 fn discovers_only_custom_pages_and_indexes_rendered_routes() {
     let mut site = Site::new();
